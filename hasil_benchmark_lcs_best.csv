@@ -1,0 +1,8 @@
+Input_Size_n,Skenario,Panjang_LCS,Iteratif_us,Iteratif_Ops,Rekursif_Memo_us,Rekursif_Memo_Ops,Rekursif_Murni_us,Rekursif_Murni_Ops
+4,best,4,0.0000,16,5.5320,4,0.0000,4
+6,best,6,0.0000,36,0.0000,6,0.0000,6
+8,best,8,0.0000,64,0.0000,8,0.0000,8
+10,best,10,0.0000,100,16.3520,10,0.0000,10
+12,best,12,0.0000,144,5.1090,12,0.0000,12
+14,best,14,0.0000,196,5.4530,14,0.0000,14
+15,best,15,0.0000,225,5.3070,15,0.0000,15
