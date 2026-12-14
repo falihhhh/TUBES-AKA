@@ -1,841 +1,781 @@
 package main
 
 import (
-	"bufio"
 	"encoding/csv"
+	"encoding/json"
 	"fmt"
-	"math"
-	"math/rand"
+	"log"
+	"net/http"
 	"os"
+	"runtime"
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
-// Pemain menyimpan data profil dan urutan tier performa pemain FIFA
+// Pemain menyimpan profil serta urutan 15 atribut performa pemain FIFA
 type Pemain struct {
-	Nama       string
-	Klub       string
-	Posisi     string
-	StatAsli   []int
-	UrutanTier []string
+	Indeks     int      `json:"indeks"`
+	Nama       string   `json:"nama"`
+	Klub       string   `json:"klub"`
+	Posisi     string   `json:"posisi"`
+	Overall    int      `json:"overall"`
+	StatAsli   []int    `json:"statAsli"`
+	UrutanTier []string `json:"urutanTier"`
 }
 
-// HasilUji menyimpan satu baris data hasil benchmark untuk tabel, grafik, dan CSV
-type HasilUji struct {
-	UkuranN       int
-	Skenario      string
-	PanjangLCS    int
-	OpsIter       int64
-	WaktuIter     float64
-	OpsMemo       int64
-	WaktuMemo     float64
-	OpsMurni      int64
-	WaktuMurni    float64
-	MurniDilewati bool
+// ResponInfo dikirim saat halaman web pertama kali dimuat
+type ResponInfo struct {
+	SumberData    string   `json:"sumberData"`
+	TotalPemain   int      `json:"totalPemain"`
+	DaftarAtribut []string `json:"daftarAtribut"`
 }
 
-// Nama kolom statistik yang dicari di file CSV dataset FIFA Kaggle
-var labelStatistik = []string{
+// PermintaanBenchmark menerima konfigurasi uji variasi n baris CSV
+type PermintaanBenchmark struct {
+	IndeksAcuan   int    `json:"indeksAcuan"`
+	DaftarN       []int  `json:"daftarN"`
+	Metode        string `json:"metode"` // "keduanya", "iteratif", "rekursif"
+	JumlahAtribut int    `json:"jumlahAtribut"`
+}
+
+// BarisBenchmark menyimpan hasil pengujian pada satu input size n baris
+type BarisBenchmark struct {
+	UkuranN    int     `json:"ukuranN"`
+	IterAktif  bool    `json:"iterAktif"`
+	IterMikro  float64 `json:"iterMikro"`
+	IterMs     float64 `json:"iterMs"`
+	IterOps    int64   `json:"iterOps"`
+	RekAktif   bool    `json:"rekAktif"`
+	RekMikro   float64 `json:"rekMikro"`
+	RekMs      float64 `json:"rekMs"`
+	RekOps     int64   `json:"rekOps"`
+	RasioRek   float64 `json:"rasioRek"`
+	LebihCepat string  `json:"lebihCepat"`
+}
+
+// PemainMirip menyimpan hasil ranking kemiripan gaya permainan dari n baris
+type PemainMirip struct {
+	Peringkat   int      `json:"peringkat"`
+	Indeks      int      `json:"indeks"`
+	Nama        string   `json:"nama"`
+	Klub        string   `json:"klub"`
+	Posisi      string   `json:"posisi"`
+	Overall     int      `json:"overall"`
+	PanjangLCS  int      `json:"panjangLCS"`
+	PersenMirip float64  `json:"persenMirip"`
+	PolaCocok   []string `json:"polaCocok"`
+}
+
+// ResponBenchmark berisi tabel uji, data grafik, top pemain mirip, dan ringkasan
+type ResponBenchmark struct {
+	Acuan         Pemain           `json:"acuan"`
+	Metode        string           `json:"metode"`
+	JumlahAtribut int              `json:"jumlahAtribut"`
+	MaksBarisUji  int              `json:"maksBarisUji"`
+	Hasil         []BarisBenchmark `json:"hasil"`
+	TopMirip      []PemainMirip    `json:"topMirip"`
+	Ringkasan     string           `json:"ringkasan"`
+}
+
+// PermintaanBandingkan menerima indeks 2 pemain untuk analisis LCS mendetail
+type PermintaanBandingkan struct {
+	Indeks1       int `json:"indeks1"`
+	Indeks2       int `json:"indeks2"`
+	JumlahAtribut int `json:"jumlahAtribut"`
+}
+
+// ResponBandingkan berisi detail pencocokan urutan LCS antar 2 pemain
+type ResponBandingkan struct {
+	Pemain1       Pemain   `json:"pemain1"`
+	Pemain2       Pemain   `json:"pemain2"`
+	AtributDipake []string `json:"atributDipake"`
+	PanjangLCS    int      `json:"panjangLCS"`
+	PersenMirip   float64  `json:"persenMirip"`
+	Kategori      string   `json:"kategori"`
+	PolaCocok     []string `json:"polaCocok"`
+	IndeksCocok1  []int    `json:"indeksCocok1"`
+	IndeksCocok2  []int    `json:"indeksCocok2"`
+	IterMikro     float64  `json:"iterMikro"`
+	IterOps       int64    `json:"iterOps"`
+	RekMikro      float64  `json:"rekMikro"`
+	RekOps        int64    `json:"rekOps"`
+}
+
+var labelAtributFIFA = []string{
 	"Overall", "Finishing", "ShortPassing", "Dribbling", "SprintSpeed",
 	"Agility", "Reactions", "ShotPower", "Stamina", "Strength",
 	"Vision", "Composure", "Interceptions", "StandingTackle", "GKReflexes",
 }
 
-// Batas aman ukuran input n untuk rekursif murni agar program tidak hang
-const batasRekursifMurni = 15
+var (
+	sekaliMuat        sync.Once
+	daftarPemainAktif []Pemain
+	sumberDataset     string
+)
 
-// Mengubah nilai statistik FIFA (0-99) menjadi 5 tingkat performa
+// ============================================================================
+// PEMUATAN DATASET CSV FIFA 17
+// ============================================================================
+
+func inisialisasiDataset() {
+	sekaliMuat.Do(func() {
+		daftarPemainAktif, sumberDataset = muatDatasetFIFA()
+	})
+}
+
 func nilaiKeTier(nilai int) string {
 	switch {
 	case nilai >= 85:
-		return "S" // Elite (85-99)
+		return "S"
 	case nilai >= 75:
-		return "A" // Tinggi (75-84)
+		return "A"
 	case nilai >= 65:
-		return "B" // Menengah (65-74)
+		return "B"
 	case nilai >= 50:
-		return "C" // Cukup (50-64)
+		return "C"
 	default:
-		return "D" // Rendah (<50)
+		return "D"
 	}
 }
 
-func buatUrutanTier(statAsli []int) []string {
-	urutan := make([]string, len(statAsli))
-	for i, nilai := range statAsli {
-		urutan[i] = nilaiKeTier(nilai)
+func buatUrutanTier(stat []int) []string {
+	hasil := make([]string, len(stat))
+	for i, v := range stat {
+		hasil[i] = nilaiKeTier(v)
 	}
-	return urutan
+	return hasil
 }
 
-// Data sampel pemain FIFA bawaan agar program bisa langsung dijalankan tanpa CSV
-func daftarPemainBawaan() []Pemain {
-	daftarMentah := []struct {
-		nama, klub, posisi string
-		stat               []int
-	}{
-		{"L. Messi", "Paris SG / Inter Miami", "RW", []int{91, 90, 91, 95, 76, 91, 92, 86, 70, 68, 94, 96, 40, 35, 8}},
-		{"Cristiano Ronaldo", "Al Nassr", "ST", []int{90, 93, 80, 85, 83, 77, 94, 93, 76, 77, 76, 95, 29, 32, 11}},
-		{"K. Mbappe", "Paris SG / Real Madrid", "ST", []int{91, 93, 85, 93, 97, 93, 93, 88, 87, 76, 83, 88, 38, 34, 6}},
-		{"E. Haaland", "Manchester City", "ST", []int{88, 94, 65, 78, 94, 76, 88, 94, 82, 93, 71, 83, 43, 47, 7}},
-		{"K. De Bruyne", "Manchester City", "CM", []int{91, 85, 93, 86, 73, 76, 91, 92, 88, 74, 94, 89, 66, 65, 13}},
-		{"L. Modric", "Real Madrid", "CM", []int{88, 73, 91, 88, 71, 88, 88, 79, 82, 58, 90, 92, 76, 75, 9}},
-		{"Rodri", "Manchester City", "CDM", []int{87, 64, 86, 78, 66, 66, 86, 84, 88, 86, 84, 85, 84, 86, 8}},
-		{"V. van Dijk", "Liverpool", "CB", []int{90, 52, 79, 70, 91, 61, 89, 81, 74, 93, 65, 90, 90, 92, 11}},
-		{"T. Courtois", "Real Madrid", "GK", []int{90, 14, 33, 13, 52, 63, 88, 56, 38, 70, 44, 66, 15, 18, 90}},
-		{"M. Neuer", "Bayern Munich", "GK", []int{90, 13, 60, 30, 60, 51, 87, 68, 43, 80, 70, 70, 30, 10, 88}},
-	}
-
-	daftar := make([]Pemain, 0, len(daftarMentah))
-	for _, p := range daftarMentah {
-		daftar = append(daftar, Pemain{
-			Nama:       p.nama,
-			Klub:       p.klub,
-			Posisi:     p.posisi,
-			StatAsli:   p.stat,
-			UrutanTier: buatUrutanTier(p.stat),
-		})
-	}
-	return daftar
-}
-
-// Mengambil angka bulat dari isi sel CSV (misal "85", "85.0", atau "85+2")
-func ambilAngkaStat(teks string) (int, bool) {
+func ambilAngkaBulat(teks string) (int, bool) {
 	teks = strings.TrimSpace(teks)
 	if teks == "" {
 		return 0, false
 	}
-	for _, pemisah := range []string{"+", "-", "."} {
-		if posisi := strings.Index(teks, pemisah); posisi != -1 {
-			teks = teks[:posisi]
+	for _, pemisah := range []string{".", "+", "-"} {
+		if idx := strings.Index(teks, pemisah); idx != -1 {
+			teks = teks[:idx]
 		}
 	}
-	angka, gagal := strconv.Atoi(teks)
-	if gagal != nil {
+	angka, err := strconv.Atoi(teks)
+	if err != nil {
 		return 0, false
 	}
 	return angka, true
 }
 
-// Membaca daftar pemain dari file CSV dataset FIFA Kaggle
-func bacaDataCSV(namaFile string, batas int) ([]Pemain, error) {
-	berkas, gagal := os.Open(namaFile)
-	if gagal != nil {
-		return nil, gagal
+func muatDatasetFIFA() ([]Pemain, string) {
+	kandidat := []string{
+		"FIFA17_official_data.csv",
+		"FIFA22_official_data.csv",
+	}
+
+	for _, namaFile := range kandidat {
+		if _, err := os.Stat(namaFile); err == nil {
+			pemain, errBaca := bacaCSVFIFA(namaFile)
+			if errBaca == nil && len(pemain) > 0 {
+				return pemain, namaFile
+			}
+		}
+	}
+	return buatPemainCadangan(), "Sampel Cadangan (10 Pemain)"
+}
+
+func bacaCSVFIFA(namaFile string) ([]Pemain, error) {
+	berkas, err := os.Open(namaFile)
+	if err != nil {
+		return nil, err
 	}
 	defer berkas.Close()
 
-	pembacaCSV := csv.NewReader(berkas)
-	pembacaCSV.FieldsPerRecord = -1
+	pembaca := csv.NewReader(berkas)
+	pembaca.FieldsPerRecord = -1
 
-	judulKolom, gagal := pembacaCSV.Read()
-	if gagal != nil {
-		return nil, gagal
+	kepala, err := pembaca.Read()
+	if err != nil {
+		return nil, err
 	}
 
-	indeksKolom := make(map[string]int)
-	for i, judul := range judulKolom {
-		bersih := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(judul, "\ufeff")))
-		indeksKolom[bersih] = i
+	petaKolom := make(map[string]int, len(kepala))
+	for i, kolom := range kepala {
+		kunci := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(kolom, "\ufeff")))
+		petaKolom[kunci] = i
 	}
 
-	indeksNama, adaNama := indeksKolom["name"]
+	idxNama, adaNama := petaKolom["name"]
 	if !adaNama {
-		return nil, fmt.Errorf("kolom 'Name' tidak ditemukan pada file CSV")
+		return nil, fmt.Errorf("kolom Name tidak ditemukan")
 	}
-	indeksKlub, adaKlub := indeksKolom["club"]
-	indeksPosisi, adaPosisi := indeksKolom["best position"]
+	idxKlub, adaKlub := petaKolom["club"]
+	idxPosisi, adaPosisi := petaKolom["best position"]
 	if !adaPosisi {
-		indeksPosisi, adaPosisi = indeksKolom["position"]
+		idxPosisi, adaPosisi = petaKolom["position"]
 	}
+	idxOverall, adaOverall := petaKolom["overall"]
 
-	var daftarIndeksStat []int
-	for _, label := range labelStatistik {
-		kunci := strings.ToLower(label)
-		if idx, ada := indeksKolom[kunci]; ada {
-			daftarIndeksStat = append(daftarIndeksStat, idx)
+	indeksStat := make([]int, 0, len(labelAtributFIFA))
+	for _, label := range labelAtributFIFA {
+		if idx, ada := petaKolom[strings.ToLower(label)]; ada {
+			indeksStat = append(indeksStat, idx)
 		}
 	}
+	if len(indeksStat) < len(labelAtributFIFA) {
+		return nil, fmt.Errorf("kolom statistik tidak lengkap")
+	}
 
-	pakaiKolomCadangan := len(daftarIndeksStat) < 5
-
-	var daftarPemain []Pemain
-	for len(daftarPemain) < batas {
-		barisCSV, gagal := pembacaCSV.Read()
-		if gagal != nil {
+	hasil := make([]Pemain, 0, 18000)
+	for {
+		baris, errBaris := pembaca.Read()
+		if errBaris != nil {
 			break
 		}
-		if indeksNama >= len(barisCSV) {
+		if idxNama >= len(baris) {
 			continue
 		}
-
-		nama := strings.TrimSpace(barisCSV[indeksNama])
+		nama := strings.TrimSpace(baris[idxNama])
 		if nama == "" {
 			continue
 		}
 
 		klub := "-"
-		if adaKlub && indeksKlub < len(barisCSV) && strings.TrimSpace(barisCSV[indeksKlub]) != "" {
-			klub = strings.TrimSpace(barisCSV[indeksKlub])
+		if adaKlub && idxKlub < len(baris) {
+			if k := strings.TrimSpace(baris[idxKlub]); k != "" {
+				klub = k
+			}
 		}
+
 		posisi := "-"
-		if adaPosisi && indeksPosisi < len(barisCSV) && strings.TrimSpace(barisCSV[indeksPosisi]) != "" {
-			posisi = strings.TrimSpace(barisCSV[indeksPosisi])
-		}
-
-		var statAsli []int
-		if !pakaiKolomCadangan {
-			for _, idx := range daftarIndeksStat {
-				if idx < len(barisCSV) {
-					if nilai, valid := ambilAngkaStat(barisCSV[idx]); valid {
-						statAsli = append(statAsli, nilai)
-					} else {
-						statAsli = append(statAsli, 50)
-					}
-				}
+		if adaPosisi && idxPosisi < len(baris) {
+			p := strings.TrimSpace(baris[idxPosisi])
+			if tutup := strings.LastIndex(p, ">"); tutup != -1 && tutup+1 < len(p) {
+				p = strings.TrimSpace(p[tutup+1:])
 			}
-		} else {
-			for i := 0; i < len(barisCSV); i++ {
-				if i == indeksNama || i == indeksKlub || i == indeksPosisi {
-					continue
-				}
-				if nilai, valid := ambilAngkaStat(barisCSV[i]); valid && nilai >= 0 && nilai <= 99 {
-					statAsli = append(statAsli, nilai)
-					if len(statAsli) == 15 {
-						break
-					}
-				}
+			if p != "" {
+				posisi = p
 			}
 		}
 
-		if len(statAsli) >= 5 {
-			daftarPemain = append(daftarPemain, Pemain{
-				Nama:       nama,
-				Klub:       klub,
-				Posisi:     posisi,
-				StatAsli:   statAsli,
-				UrutanTier: buatUrutanTier(statAsli),
-			})
+		overall := 70
+		if adaOverall && idxOverall < len(baris) {
+			if v, ok := ambilAngkaBulat(baris[idxOverall]); ok {
+				overall = v
+			}
 		}
-	}
 
-	if len(daftarPemain) == 0 {
-		return nil, fmt.Errorf("tidak ada data pemain yang valid di file CSV")
-	}
-	return daftarPemain, nil
-}
-
-// 1. Algoritma LCS Iteratif (Bottom-Up Dynamic Programming) - Kompleksitas O(n*m)
-func lcsIteratif(urutanA, urutanB []string) (int, int64, [][]int) {
-	n, m := len(urutanA), len(urutanB)
-	tabelDP := make([][]int, n+1)
-	for i := range tabelDP {
-		tabelDP[i] = make([]int, m+1)
-	}
-
-	var jumlahOps int64 // Operasi dasar: perbandingan elemen urutanA[i-1] == urutanB[j-1]
-	for i := 1; i <= n; i++ {
-		for j := 1; j <= m; j++ {
-			jumlahOps++
-			if urutanA[i-1] == urutanB[j-1] {
-				tabelDP[i][j] = tabelDP[i-1][j-1] + 1
-			} else if tabelDP[i-1][j] >= tabelDP[i][j-1] {
-				tabelDP[i][j] = tabelDP[i-1][j]
+		statAsli := make([]int, len(indeksStat))
+		for i, col := range indeksStat {
+			if col < len(baris) {
+				if v, ok := ambilAngkaBulat(baris[col]); ok {
+					statAsli[i] = v
+				} else {
+					statAsli[i] = 50
+				}
 			} else {
-				tabelDP[i][j] = tabelDP[i][j-1]
+				statAsli[i] = 50
+			}
+		}
+
+		hasil = append(hasil, Pemain{
+			Indeks:     len(hasil),
+			Nama:       nama,
+			Klub:       klub,
+			Posisi:     posisi,
+			Overall:    overall,
+			StatAsli:   statAsli,
+			UrutanTier: buatUrutanTier(statAsli),
+		})
+	}
+	return hasil, nil
+}
+
+func buatPemainCadangan() []Pemain {
+	contoh := []struct {
+		nama, klub, posisi string
+		stat               []int
+	}{
+		{"L. Messi", "FC Barcelona", "CAM", []int{93, 95, 88, 97, 87, 90, 95, 85, 74, 59, 90, 94, 22, 28, 8}},
+		{"Cristiano Ronaldo", "Real Madrid", "ST", []int{94, 93, 83, 92, 92, 90, 96, 92, 92, 80, 85, 86, 29, 31, 11}},
+		{"L. Suárez", "FC Barcelona", "ST", []int{92, 94, 83, 86, 77, 86, 93, 87, 89, 80, 84, 83, 41, 45, 37}},
+		{"Neymar", "FC Barcelona", "LW", []int{92, 89, 81, 96, 90, 96, 88, 78, 79, 53, 80, 80, 36, 24, 11}},
+		{"G. Bale", "Real Madrid", "ST", []int{90, 87, 86, 89, 95, 77, 87, 91, 78, 80, 79, 85, 59, 55, 6}},
+		{"L. Modrić", "Real Madrid", "CM", []int{89, 71, 92, 86, 71, 93, 88, 73, 83, 58, 90, 76, 76, 80, 9}},
+		{"P. Pogba", "Manchester United", "CAM", []int{88, 71, 85, 89, 79, 79, 86, 90, 91, 91, 87, 83, 70, 73, 3}},
+		{"A. Vidal", "FC Bayern München", "CDM", []int{87, 77, 84, 76, 74, 75, 89, 84, 93, 79, 80, 86, 89, 89, 4}},
+		{"Sergio Ramos", "Real Madrid", "CB", []int{89, 60, 76, 61, 78, 80, 82, 79, 84, 81, 63, 76, 88, 89, 11}},
+		{"M. Neuer", "FC Bayern München", "GK", []int{92, 13, 55, 30, 61, 52, 85, 25, 44, 83, 70, 70, 30, 10, 89}},
+	}
+
+	hasil := make([]Pemain, 0, len(contoh))
+	for i, c := range contoh {
+		hasil = append(hasil, Pemain{
+			Indeks:     i,
+			Nama:       c.nama,
+			Klub:       c.klub,
+			Posisi:     c.posisi,
+			Overall:    c.stat[0],
+			StatAsli:   c.stat,
+			UrutanTier: buatUrutanTier(c.stat),
+		})
+	}
+	return hasil
+}
+
+// ============================================================================
+// INTI ALGORITMA LONGEST COMMON SUBSEQUENCE (1 ITERATIF & 1 REKURSIF)
+// ============================================================================
+
+// lcsIteratif menyelesaikan LCS dengan pendekatan Iteratif (Bottom-Up DP).
+// Kompleksitas per pasang pemain: Theta(m^2), untuk n baris: Theta(n * m^2).
+func lcsIteratif(urutanA, urutanB []string) (int, int64, [][]int) {
+	m1, m2 := len(urutanA), len(urutanB)
+	dp := make([][]int, m1+1)
+	for i := range dp {
+		dp[i] = make([]int, m2+1)
+	}
+
+	var operasi int64
+	for i := 1; i <= m1; i++ {
+		for j := 1; j <= m2; j++ {
+			operasi++
+			if urutanA[i-1] == urutanB[j-1] {
+				dp[i][j] = dp[i-1][j-1] + 1
+			} else if dp[i-1][j] >= dp[i][j-1] {
+				dp[i][j] = dp[i-1][j]
+			} else {
+				dp[i][j] = dp[i][j-1]
 			}
 		}
 	}
-	return tabelDP[n][m], jumlahOps, tabelDP
+	return dp[m1][m2], operasi, dp
 }
 
-// Melacak kembali pola subsequence terpanjang dari tabel DP
-func lacakPolaLCS(urutanA, urutanB []string, tabelDP [][]int) []string {
-	i, j := len(urutanA), len(urutanB)
-	var terbalik []string
-	for i > 0 && j > 0 {
-		if urutanA[i-1] == urutanB[j-1] {
-			terbalik = append(terbalik, urutanA[i-1])
-			i--
-			j--
-		} else if tabelDP[i-1][j] >= tabelDP[i][j-1] {
-			i--
-		} else {
-			j--
+// lcsRekursif menyelesaikan LCS dengan pendekatan Rekursif (Top-Down Memoisasi).
+// Kompleksitas per pasang pemain: O(m^2), untuk n baris: O(n * m^2).
+func lcsRekursif(urutanA, urutanB []string) (int, int64) {
+	m1, m2 := len(urutanA), len(urutanB)
+	memo := make([][]int, m1+1)
+	for i := range memo {
+		memo[i] = make([]int, m2+1)
+		for j := range memo[i] {
+			memo[i][j] = -1
 		}
 	}
 
-	// Balik urutan hasil agar sesuai dari indeks awal ke akhir
-	for kiri, kanan := 0, len(terbalik)-1; kiri < kanan; kiri, kanan = kiri+1, kanan-1 {
-		terbalik[kiri], terbalik[kanan] = terbalik[kanan], terbalik[kiri]
-	}
-	return terbalik
-}
-
-// 2. Algoritma LCS Rekursif dengan Memoisasi (Top-Down DP) - Kompleksitas O(n*m)
-func lcsRekursifMemo(urutanA, urutanB []string) (int, int64) {
-	n, m := len(urutanA), len(urutanB)
-	catatan := make([][]int, n+1)
-	for i := range catatan {
-		catatan[i] = make([]int, m+1)
-		for j := range catatan[i] {
-			catatan[i][j] = -1
-		}
-	}
-
-	var jumlahOps int64
+	var operasi int64
 	var hitung func(i, j int) int
 	hitung = func(i, j int) int {
 		if i == 0 || j == 0 {
 			return 0
 		}
-		if catatan[i][j] != -1 {
-			return catatan[i][j]
+		if memo[i][j] != -1 {
+			return memo[i][j]
 		}
-		jumlahOps++
+		operasi++
 		if urutanA[i-1] == urutanB[j-1] {
-			catatan[i][j] = 1 + hitung(i-1, j-1)
+			memo[i][j] = 1 + hitung(i-1, j-1)
 		} else {
 			atas := hitung(i-1, j)
 			kiri := hitung(i, j-1)
 			if atas >= kiri {
-				catatan[i][j] = atas
+				memo[i][j] = atas
 			} else {
-				catatan[i][j] = kiri
+				memo[i][j] = kiri
 			}
 		}
-		return catatan[i][j]
+		return memo[i][j]
 	}
 
-	return hitung(n, m), jumlahOps
+	return hitung(m1, m2), operasi
 }
 
-// 3. Algoritma LCS Rekursif Murni (Tanpa Memoisasi) - Kompleksitas O(2^(n+m))
-func lcsRekursifMurni(urutanA, urutanB []string) (int, int64) {
-	var jumlahOps int64
-	var hitung func(i, j int) int
-	hitung = func(i, j int) int {
-		if i == 0 || j == 0 {
-			return 0
-		}
-		jumlahOps++
+// lacakDetailLCS melacak pola subsequence dan indeks atribut yang cocok
+func lacakDetailLCS(urutanA, urutanB []string, dp [][]int) ([]string, []int, []int) {
+	i, j := len(urutanA), len(urutanB)
+	var pola []string
+	var idx1, idx2 []int
+
+	for i > 0 && j > 0 {
 		if urutanA[i-1] == urutanB[j-1] {
-			return 1 + hitung(i-1, j-1)
+			pola = append(pola, urutanA[i-1])
+			idx1 = append(idx1, i-1)
+			idx2 = append(idx2, j-1)
+			i--
+			j--
+		} else if dp[i-1][j] >= dp[i][j-1] {
+			i--
+		} else {
+			j--
 		}
-		atas := hitung(i-1, j)
-		kiri := hitung(i, j-1)
-		if atas >= kiri {
-			return atas
-		}
-		return kiri
 	}
 
-	return hitung(len(urutanA), len(urutanB)), jumlahOps
+	for kiri, kanan := 0, len(pola)-1; kiri < kanan; kiri, kanan = kiri+1, kanan-1 {
+		pola[kiri], pola[kanan] = pola[kanan], pola[kiri]
+		idx1[kiri], idx1[kanan] = idx1[kanan], idx1[kiri]
+		idx2[kiri], idx2[kanan] = idx2[kanan], idx2[kiri]
+	}
+	return pola, idx1, idx2
 }
 
-// Membangkitkan 2 urutan tier performa sepanjang n sesuai skenario uji
-func buatDataUji(n int, skenario string) ([]string, []string) {
-	daftarTier := []string{"S", "A", "B", "C", "D"}
-	acak := rand.New(rand.NewSource(42 + int64(n)))
+// ============================================================================
+// PENGUKURAN RUNNING TIME UNTUK N BARIS DATA CSV
+// ============================================================================
 
-	urutanA := make([]string, n)
-	urutanB := make([]string, n)
-
-	switch skenario {
-	case "terbaik":
-		// Kasus terbaik: kedua urutan 100% identik
-		for i := 0; i < n; i++ {
-			t := daftarTier[i%len(daftarTier)]
-			urutanA[i] = t
-			urutanB[i] = t
-		}
-	case "terburuk":
-		// Kasus terburuk: tidak ada elemen yang cocok sama sekali
-		for i := 0; i < n; i++ {
-			urutanA[i] = "S"
-			urutanB[i] = "D"
-		}
+func jumlahPengulangan(n int) int {
+	switch {
+	case n <= 20:
+		return 20
+	case n <= 100:
+		return 10
+	case n <= 500:
+		return 3
 	default:
-		// Kasus rata-rata: urutan tier acak
-		for i := 0; i < n; i++ {
-			urutanA[i] = daftarTier[acak.Intn(len(daftarTier))]
-			urutanB[i] = daftarTier[acak.Intn(len(daftarTier))]
-		}
+		return 1
 	}
-	return urutanA, urutanB
 }
 
-// Mengukur rata-rata waktu eksekusi dalam satuan mikrodetik (us)
-func ukurWaktuMikro(pengulangan int, jalankan func() (int, int64)) (int, int64, float64) {
-	if pengulangan < 1 {
-		pengulangan = 1
-	}
-	var hasilAkhir int
-	var opsAkhir int64
+func jalankanBatchIteratif(acuan []string, barisPemain []Pemain, m int) (int64, float64) {
+	ulang := jumlahPengulangan(len(barisPemain))
+	runtime.GC()
 
+	var totalOps int64
 	mulai := time.Now()
-	for i := 0; i < pengulangan; i++ {
-		hasilAkhir, opsAkhir = jalankan()
+	for r := 0; r < ulang; r++ {
+		totalOps = 0
+		for _, p := range barisPemain {
+			_, ops, _ := lcsIteratif(acuan, p.UrutanTier[:m])
+			totalOps += ops
+		}
 	}
 	durasi := time.Since(mulai)
-	rataMikro := float64(durasi.Nanoseconds()) / float64(pengulangan) / 1000.0
-	return hasilAkhir, opsAkhir, rataMikro
+	mikro := float64(durasi.Nanoseconds()) / float64(ulang) / 1000.0
+	return totalOps, mikro
 }
 
-func jumlahPengulangan(n int, rekursifMurni bool, skenario string) int {
-	if rekursifMurni {
-		if skenario == "terbaik" && n <= 200 {
-			return 50
+func jalankanBatchRekursif(acuan []string, barisPemain []Pemain, m int) (int64, float64) {
+	ulang := jumlahPengulangan(len(barisPemain))
+	runtime.GC()
+
+	var totalOps int64
+	mulai := time.Now()
+	for r := 0; r < ulang; r++ {
+		totalOps = 0
+		for _, p := range barisPemain {
+			_, ops := lcsRekursif(acuan, p.UrutanTier[:m])
+			totalOps += ops
 		}
-		if n <= 10 {
-			return 20
-		}
-		return 1
 	}
-	switch {
-	case n <= 50:
-		return 100
-	case n <= 200:
-		return 20
-	case n <= 600:
-		return 5
-	default:
-		return 1
-	}
+	durasi := time.Since(mulai)
+	mikro := float64(durasi.Nanoseconds()) / float64(ulang) / 1000.0
+	return totalOps, mikro
 }
 
-func cetakTabelHasil(daftarHasil []HasilUji) {
-	fmt.Println("\n==========================================================================================================")
-	fmt.Println("                      TABEL PERBANDINGAN RUNNING TIME ALGORITMA LCS (FIFA STATS)                          ")
-	fmt.Println("==========================================================================================================")
-	fmt.Printf("%-6s | %-9s | %-5s | %-12s | %-12s | %-12s | %-12s | %-15s\n",
-		"n", "Skenario", "LCS", "Iteratif(us)", "Ops Iter", "RekMemo(us)", "Ops Memo", "RekMurni(us)")
-	fmt.Println("----------------------------------------------------------------------------------------------------------")
-	for _, baris := range daftarHasil {
-		teksMurni := fmt.Sprintf("%.2f", baris.WaktuMurni)
-		if baris.MurniDilewati {
-			teksMurni = "> batas (exp)"
+func cariTopPemainMirip(acuan Pemain, barisPemain []Pemain, m int, batas int) []PemainMirip {
+	urutanAcuan := acuan.UrutanTier[:m]
+	kandidat := make([]PemainMirip, 0, len(barisPemain))
+
+	for _, p := range barisPemain {
+		if p.Indeks == acuan.Indeks {
+			continue
 		}
-		fmt.Printf("%-6d | %-9s | %-5d | %-12.2f | %-12d | %-12.2f | %-12d | %-15s\n",
-			baris.UkuranN, baris.Skenario, baris.PanjangLCS,
-			baris.WaktuIter, baris.OpsIter,
-			baris.WaktuMemo, baris.OpsMemo,
-			teksMurni)
-	}
-	fmt.Println("==========================================================================================================")
-	fmt.Println("Catatan: 1 ms = 1.000 us (mikrodetik). Ops = jumlah eksekusi operasi dasar C(n).")
-}
+		panjang, _, dp := lcsIteratif(urutanAcuan, p.UrutanTier[:m])
+		pola, _, _ := lacakDetailLCS(urutanAcuan, p.UrutanTier[:m], dp)
+		persen := (float64(panjang) / float64(m)) * 100.0
 
-func buatBatang(nilai, nilaiMaks float64, lebarMaks int) string {
-	if nilaiMaks <= 0 || nilai <= 0 {
-		return ""
-	}
-	panjang := int(math.Round((nilai / nilaiMaks) * float64(lebarMaks)))
-	if panjang < 1 {
-		panjang = 1
-	}
-	if panjang > lebarMaks {
-		panjang = lebarMaks
-	}
-	return strings.Repeat("#", panjang)
-}
-
-func cetakGrafik(daftarHasil []HasilUji) {
-	const lebarBatang = 42
-
-	maksDP := 0.0
-	for _, baris := range daftarHasil {
-		if baris.WaktuIter > maksDP {
-			maksDP = baris.WaktuIter
-		}
-		if baris.WaktuMemo > maksDP {
-			maksDP = baris.WaktuMemo
-		}
-	}
-
-	fmt.Println("\n-------------------------------------------------------------------------")
-	fmt.Println("  GRAFIK 1: RUNNING TIME ITERATIF (DP) vs REKURSIF MEMOISASI (mikrodetik)")
-	fmt.Println("-------------------------------------------------------------------------")
-	for _, baris := range daftarHasil {
-		fmt.Printf("n = %-5d | Iteratif : %-42s (%.2f us)\n",
-			baris.UkuranN, buatBatang(baris.WaktuIter, maksDP, lebarBatang), baris.WaktuIter)
-		fmt.Printf("          | Rek-Memo : %-42s (%.2f us)\n",
-			buatBatang(baris.WaktuMemo, maksDP, lebarBatang), baris.WaktuMemo)
-		fmt.Println("          |")
-	}
-
-	adaMurni := false
-	maksMurni := 0.0
-	for _, baris := range daftarHasil {
-		if !baris.MurniDilewati {
-			adaMurni = true
-			if baris.WaktuIter > maksMurni {
-				maksMurni = baris.WaktuIter
-			}
-			if baris.WaktuMurni > maksMurni {
-				maksMurni = baris.WaktuMurni
-			}
-		}
-	}
-
-	if adaMurni {
-		fmt.Println("-------------------------------------------------------------------------")
-		fmt.Println("  GRAFIK 2: RUNNING TIME ITERATIF (DP) vs REKURSIF MURNI (mikrodetik)")
-		fmt.Println("-------------------------------------------------------------------------")
-		for _, baris := range daftarHasil {
-			if baris.MurniDilewati {
-				continue
-			}
-			fmt.Printf("n = %-5d | Iteratif : %-42s (%.2f us)\n",
-				baris.UkuranN, buatBatang(baris.WaktuIter, maksMurni, lebarBatang), baris.WaktuIter)
-			fmt.Printf("          | Rek-Murni: %-42s (%.2f us)\n",
-				buatBatang(baris.WaktuMurni, maksMurni, lebarBatang), baris.WaktuMurni)
-			fmt.Println("          |")
-		}
-	}
-}
-
-func simpanKeCSV(namaFile string, daftarHasil []HasilUji) error {
-	berkas, gagal := os.Create(namaFile)
-	if gagal != nil {
-		return gagal
-	}
-	defer berkas.Close()
-
-	penulis := csv.NewWriter(berkas)
-	defer penulis.Flush()
-
-	kepala := []string{
-		"Ukuran_Input_n", "Skenario", "Panjang_LCS",
-		"Iteratif_us", "Iteratif_Ops",
-		"Rekursif_Memo_us", "Rekursif_Memo_Ops",
-		"Rekursif_Murni_us", "Rekursif_Murni_Ops",
-	}
-	if gagal := penulis.Write(kepala); gagal != nil {
-		return gagal
-	}
-
-	for _, baris := range daftarHasil {
-		waktuMurni := fmt.Sprintf("%.4f", baris.WaktuMurni)
-		opsMurni := strconv.FormatInt(baris.OpsMurni, 10)
-		if baris.MurniDilewati {
-			waktuMurni = "DILEWATI"
-			opsMurni = "DILEWATI"
-		}
-		barisData := []string{
-			strconv.Itoa(baris.UkuranN),
-			baris.Skenario,
-			strconv.Itoa(baris.PanjangLCS),
-			fmt.Sprintf("%.4f", baris.WaktuIter),
-			strconv.FormatInt(baris.OpsIter, 10),
-			fmt.Sprintf("%.4f", baris.WaktuMemo),
-			strconv.FormatInt(baris.OpsMemo, 10),
-			waktuMurni,
-			opsMurni,
-		}
-		if gagal := penulis.Write(barisData); gagal != nil {
-			return gagal
-		}
-	}
-	return nil
-}
-
-// Fungsi bantu untuk membaca input dari terminal
-func bacaTeks(pembaca *bufio.Reader, pesan string) string {
-	fmt.Print(pesan)
-	teks, _ := pembaca.ReadString('\n')
-	return strings.TrimSpace(teks)
-}
-
-func bacaAngka(pembaca *bufio.Reader, pesan string) int {
-	for {
-		teks := bacaTeks(pembaca, pesan)
-		nilai, gagal := strconv.Atoi(teks)
-		if gagal == nil {
-			return nilai
-		}
-		fmt.Println("Input tidak valid. Masukkan angka bulat.")
-	}
-}
-
-func pilihSkenario(pembaca *bufio.Reader) string {
-	fmt.Println("\nPilih Skenario Pengujian:")
-	fmt.Println("1. Best Case    (Urutan statistik 100% sama)")
-	fmt.Println("2. Average Case (Urutan statistik acak / profil umum FIFA)")
-	fmt.Println("3. Worst Case   (Urutan statistik 0% sama / tidak ada irisan)")
-	switch bacaAngka(pembaca, "Pilihan skenario (1-3): ") {
-	case 1:
-		return "terbaik"
-	case 3:
-		return "terburuk"
-	default:
-		return "rata-rata"
-	}
-}
-
-// Menu 1: Bandingkan kemiripan gaya permainan 2 pemain FIFA
-func menuBandingkanPemain(pembaca *bufio.Reader, daftarPemain []Pemain) {
-	fmt.Println("\n=== DAFTAR PEMAIN FIFA TERSEDIA ===")
-	for i, p := range daftarPemain {
-		fmt.Printf("%2d. %-22s | Posisi: %-4s | Klub: %s\n", i+1, p.Nama, p.Posisi, p.Klub)
-	}
-
-	idx1 := bacaAngka(pembaca, "\nPilih nomor Pemain 1: ") - 1
-	idx2 := bacaAngka(pembaca, "Pilih nomor Pemain 2: ") - 1
-	if idx1 < 0 || idx1 >= len(daftarPemain) || idx2 < 0 || idx2 >= len(daftarPemain) {
-		fmt.Println("Nomor pemain di luar jangkauan.")
-		return
-	}
-
-	p1, p2 := daftarPemain[idx1], daftarPemain[idx2]
-	fmt.Println("\nPilih Metode Algoritma:")
-	fmt.Println("1. Iteratif (Bottom-Up DP)")
-	fmt.Println("2. Rekursif dengan Memoisasi (Top-Down DP)")
-	fmt.Println("3. Rekursif Murni (Tanpa Memoisasi)")
-	fmt.Println("4. Bandingkan Semua Metode")
-	metode := bacaAngka(pembaca, "Pilihan metode (1-4): ")
-
-	fmt.Printf("\nPemain 1: %s (%s)\nUrutan Tier: %v\n", p1.Nama, p1.Posisi, p1.UrutanTier)
-	fmt.Printf("Pemain 2: %s (%s)\nUrutan Tier: %v\n", p2.Nama, p2.Posisi, p2.UrutanTier)
-
-	panjangLCS, _, tabelDP := lcsIteratif(p1.UrutanTier, p2.UrutanTier)
-	polaCocok := lacakPolaLCS(p1.UrutanTier, p2.UrutanTier, tabelDP)
-	persenMirip := (2.0 * float64(panjangLCS) / float64(len(p1.UrutanTier)+len(p2.UrutanTier))) * 100.0
-
-	fmt.Printf("\nPanjang LCS       : %d dari %d atribut\n", panjangLCS, len(p1.UrutanTier))
-	fmt.Printf("Pola LCS Cocok    : %v\n", polaCocok)
-	fmt.Printf("Kemiripan Gaya    : %.2f%%\n", persenMirip)
-
-	fmt.Println("\nHasil Pengukuran Running Time:")
-	fmt.Printf("%-26s | %-10s | %-12s | %-14s\n", "Metode", "Hasil LCS", "Operasi C(n)", "Running Time")
-	fmt.Println("-----------------------------------------------------------------------")
-
-	if metode == 1 || metode == 4 {
-		hasil, ops, waktu := ukurWaktuMikro(100, func() (int, int64) {
-			l, o, _ := lcsIteratif(p1.UrutanTier, p2.UrutanTier)
-			return l, o
-		})
-		fmt.Printf("%-26s | %-10d | %-12d | %.2f us\n", "Iteratif (Bottom-Up DP)", hasil, ops, waktu)
-	}
-	if metode == 2 || metode == 4 {
-		hasil, ops, waktu := ukurWaktuMikro(100, func() (int, int64) {
-			return lcsRekursifMemo(p1.UrutanTier, p2.UrutanTier)
-		})
-		fmt.Printf("%-26s | %-10d | %-12d | %.2f us\n", "Rekursif Memo (Top-Down)", hasil, ops, waktu)
-	}
-	if metode == 3 || metode == 4 {
-		if len(p1.UrutanTier) <= batasRekursifMurni {
-			hasil, ops, waktu := ukurWaktuMikro(1, func() (int, int64) {
-				return lcsRekursifMurni(p1.UrutanTier, p2.UrutanTier)
-			})
-			fmt.Printf("%-26s | %-10d | %-12d | %.2f us\n", "Rekursif Murni", hasil, ops, waktu)
-		} else {
-			fmt.Printf("%-26s | %-10s | %-12s | %s\n", "Rekursif Murni", "-", "-", "Dilewati (n > 15)")
-		}
-	}
-}
-
-// Menu 2: Uji satuan dengan pilihan metode dan ukuran input n
-func menuUjiSatuan(pembaca *bufio.Reader) {
-	fmt.Println("\n=== UJI SATUAN ALGORITMA LCS ===")
-	fmt.Println("1. Iteratif (Bottom-Up DP) - O(n*m)")
-	fmt.Println("2. Rekursif dengan Memoisasi (Top-Down DP) - O(n*m)")
-	fmt.Println("3. Rekursif Murni (Tanpa Memoisasi) - O(2^(n+m))")
-	metode := bacaAngka(pembaca, "Pilih metode (1-3): ")
-	if metode < 1 || metode > 3 {
-		fmt.Println("Pilihan metode tidak valid.")
-		return
-	}
-
-	skenario := pilihSkenario(pembaca)
-	n := bacaAngka(pembaca, "\nMasukkan ukuran input (n, misal 10 / 100 / 1000): ")
-	if n <= 0 {
-		fmt.Println("Ukuran input harus lebih besar dari 0.")
-		return
-	}
-	if n > 5000 {
-		fmt.Println("Peringatan: n > 5000 membutuhkan RAM besar untuk tabel DP n*n. Gunakan n <= 5000.")
-		return
-	}
-	if metode == 3 && skenario != "terbaik" && n > batasRekursifMurni {
-		fmt.Printf("Peringatan: Rekursif Murni pada skenario %s dengan n=%d akan berjalan sangat lama (eksponensial).\n", skenario, n)
-		fmt.Printf("Gunakan n <= %d atau pilih metode Rekursif Memoisasi.\n", batasRekursifMurni)
-		return
-	}
-
-	urutanA, urutanB := buatDataUji(n, skenario)
-
-	var panjangLCS int
-	var ops int64
-	var waktu float64
-	var namaMetode string
-
-	switch metode {
-	case 1:
-		namaMetode = "Iteratif (Bottom-Up DP)"
-		ulang := jumlahPengulangan(n, false, skenario)
-		panjangLCS, ops, waktu = ukurWaktuMikro(ulang, func() (int, int64) {
-			l, o, _ := lcsIteratif(urutanA, urutanB)
-			return l, o
-		})
-	case 2:
-		namaMetode = "Rekursif Memoisasi (Top-Down DP)"
-		ulang := jumlahPengulangan(n, false, skenario)
-		panjangLCS, ops, waktu = ukurWaktuMikro(ulang, func() (int, int64) {
-			return lcsRekursifMemo(urutanA, urutanB)
-		})
-	case 3:
-		namaMetode = "Rekursif Murni (Tanpa Memoisasi)"
-		ulang := jumlahPengulangan(n, true, skenario)
-		panjangLCS, ops, waktu = ukurWaktuMikro(ulang, func() (int, int64) {
-			return lcsRekursifMurni(urutanA, urutanB)
+		kandidat = append(kandidat, PemainMirip{
+			Indeks:      p.Indeks,
+			Nama:        p.Nama,
+			Klub:        p.Klub,
+			Posisi:      p.Posisi,
+			Overall:     p.Overall,
+			PanjangLCS:  panjang,
+			PersenMirip: persen,
+			PolaCocok:   pola,
 		})
 	}
 
-	fmt.Printf("\n[Hasil Uji] %s | Skenario: %s | n = %d\n", namaMetode, skenario, n)
-	fmt.Printf("Panjang LCS     : %d\n", panjangLCS)
-	fmt.Printf("Operasi Dasar   : %d perbandingan\n", ops)
-	fmt.Printf("Running Time    : %.2f us (%.5f ms)\n", waktu, waktu/1000.0)
+	sort.Slice(kandidat, func(i, j int) bool {
+		if kandidat[i].PanjangLCS != kandidat[j].PanjangLCS {
+			return kandidat[i].PanjangLCS > kandidat[j].PanjangLCS
+		}
+		selisihI := absInt(kandidat[i].Overall - acuan.Overall)
+		selisihJ := absInt(kandidat[j].Overall - acuan.Overall)
+		if selisihI != selisihJ {
+			return selisihI < selisihJ
+		}
+		return kandidat[i].Overall > kandidat[j].Overall
+	})
+
+	if len(kandidat) > batas {
+		kandidat = kandidat[:batas]
+	}
+	for i := range kandidat {
+		kandidat[i].Peringkat = i + 1
+	}
+	return kandidat
 }
 
-// Menu 3: Pengujian multi input size (tabel, grafik terminal, dan simpan CSV)
-func menuUjiBanyak(pembaca *bufio.Reader) {
-	fmt.Println("\n=== BENCHMARK MULTI INPUT SIZE (TABEL & GRAFIK) ===")
-	skenario := pilihSkenario(pembaca)
+func absInt(x int) int {
+	if x < 0 {
+		return -x
+	}
+	return x
+}
 
-	fmt.Println("\nPilih Skala Ukuran Input (n):")
-	fmt.Println("1. Skala Kecil (Uji Lonjakan Eksponensial) : 4, 6, 8, 10, 12, 14, 15")
-	fmt.Println("2. Skala Besar (Uji O(n*m) DP vs Memo)     : 10, 50, 100, 250, 500, 1000, 1500")
-	fmt.Println("3. Input Manual (pisahkan dengan koma, misal: 5,10,15,50,100)")
-	mode := bacaAngka(pembaca, "Pilihan skala (1-3): ")
+func buatRingkasan(hasil []BarisBenchmark, m int) string {
+	if len(hasil) == 0 {
+		return "Belum ada data pengujian."
+	}
+	akhir := hasil[len(hasil)-1]
 
-	var daftarUkuran []int
-	switch mode {
-	case 1:
-		daftarUkuran = []int{4, 6, 8, 10, 12, 14, 15}
-	case 2:
-		daftarUkuran = []int{10, 50, 100, 250, 500, 1000, 1500}
-	case 3:
-		teks := bacaTeks(pembaca, "Masukkan daftar n (pisahkan koma): ")
-		potongan := strings.Split(teks, ",")
-		for _, bagian := range potongan {
-			nilai, gagal := strconv.Atoi(strings.TrimSpace(bagian))
-			if gagal == nil && nilai > 0 && nilai <= 5000 {
-				daftarUkuran = append(daftarUkuran, nilai)
+	if akhir.IterAktif && akhir.RekAktif {
+		if akhir.IterMikro <= akhir.RekMikro {
+			return fmt.Sprintf(
+				"Pada n = %d baris pemain (m = %d atribut), LCS Iteratif selesai dalam %.3f ms sedangkan LCS Rekursif membutuhkan %.3f ms (%.2fx lebih lambat akibat overhead pemanggilan fungsi rekursif). Keduanya tumbuh linear terhadap jumlah baris n dengan kompleksitas O(n * m^2).",
+				akhir.UkuranN, m, akhir.IterMs, akhir.RekMs, akhir.RasioRek,
+			)
+		}
+		return fmt.Sprintf(
+			"Pada n = %d baris pemain (m = %d atribut), LCS Rekursif selesai dalam %.3f ms berbanding %.3f ms pada LCS Iteratif karena memoisasi hanya mengevaluasi submasalah yang dikunjungi.",
+			akhir.UkuranN, m, akhir.RekMs, akhir.IterMs,
+		)
+	}
+	if akhir.IterAktif {
+		return fmt.Sprintf(
+			"LCS Iteratif memproses %d baris pemain (%d atribut) dalam %.3f ms dengan total %d operasi dasar.",
+			akhir.UkuranN, m, akhir.IterMs, akhir.IterOps,
+		)
+	}
+	return fmt.Sprintf(
+		"LCS Rekursif memproses %d baris pemain (%d atribut) dalam %.3f ms dengan total %d operasi dasar.",
+		akhir.UkuranN, m, akhir.RekMs, akhir.RekOps,
+	)
+}
+
+// ============================================================================
+// HTTP HANDLER & API
+// ============================================================================
+
+func kirimJSON(w http.ResponseWriter, data interface{}) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_ = json.NewEncoder(w).Encode(data)
+}
+
+func tanganiInfo(w http.ResponseWriter, r *http.Request) {
+	inisialisasiDataset()
+	kirimJSON(w, ResponInfo{
+		SumberData:    sumberDataset,
+		TotalPemain:   len(daftarPemainAktif),
+		DaftarAtribut: labelAtributFIFA,
+	})
+}
+
+func tanganiPemain(w http.ResponseWriter, r *http.Request) {
+	inisialisasiDataset()
+	kata := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+	batas := 40
+	if b, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && b > 0 && b <= 100 {
+		batas = b
+	}
+
+	hasil := make([]Pemain, 0, batas)
+	for _, p := range daftarPemainAktif {
+		if kata == "" ||
+			strings.Contains(strings.ToLower(p.Nama), kata) ||
+			strings.Contains(strings.ToLower(p.Klub), kata) ||
+			strings.Contains(strings.ToLower(p.Posisi), kata) {
+			hasil = append(hasil, p)
+			if len(hasil) >= batas {
+				break
 			}
 		}
-		if len(daftarUkuran) == 0 {
-			fmt.Println("Tidak ada ukuran input yang valid.")
-			return
-		}
-	default:
-		fmt.Println("Pilihan tidak valid.")
+	}
+	kirimJSON(w, hasil)
+}
+
+func tanganiBenchmark(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Metode harus POST", http.StatusMethodNotAllowed)
+		return
+	}
+	inisialisasiDataset()
+
+	var req PermintaanBenchmark
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Format JSON tidak valid", http.StatusBadRequest)
 		return
 	}
 
-	fmt.Println("\nMenjalankan pengujian, harap tunggu...")
-	daftarHasil := make([]HasilUji, 0, len(daftarUkuran))
+	totalTersedia := len(daftarPemainAktif)
+	if req.IndeksAcuan < 0 || req.IndeksAcuan >= totalTersedia {
+		req.IndeksAcuan = 0
+	}
+	if req.JumlahAtribut < 5 || req.JumlahAtribut > len(labelAtributFIFA) {
+		req.JumlahAtribut = len(labelAtributFIFA)
+	}
+	if req.Metode == "" {
+		req.Metode = "keduanya"
+	}
 
-	for _, n := range daftarUkuran {
-		urutanA, urutanB := buatDataUji(n, skenario)
+	// Bersihkan, batasi, hilangkan duplikat, dan urutkan variasi input size n
+	unik := make(map[int]bool)
+	daftarN := make([]int, 0, len(req.DaftarN))
+	for _, n := range req.DaftarN {
+		if n < 1 {
+			continue
+		}
+		if n > totalTersedia {
+			n = totalTersedia
+		}
+		if !unik[n] {
+			unik[n] = true
+			daftarN = append(daftarN, n)
+		}
+	}
+	if len(daftarN) == 0 {
+		http.Error(w, "Masukkan minimal satu ukuran input n yang valid", http.StatusBadRequest)
+		return
+	}
+	sort.Ints(daftarN)
 
-		ulangDP := jumlahPengulangan(n, false, skenario)
-		panjangLCS, opsIter, waktuIter := ukurWaktuMikro(ulangDP, func() (int, int64) {
-			l, o, _ := lcsIteratif(urutanA, urutanB)
-			return l, o
-		})
+	acuan := daftarPemainAktif[req.IndeksAcuan]
+	urutanAcuan := acuan.UrutanTier[:req.JumlahAtribut]
+	pakaiIter := req.Metode == "keduanya" || req.Metode == "iteratif"
+	pakaiRek := req.Metode == "keduanya" || req.Metode == "rekursif"
 
-		_, opsMemo, waktuMemo := ukurWaktuMikro(ulangDP, func() (int, int64) {
-			return lcsRekursifMemo(urutanA, urutanB)
-		})
-
-		baris := HasilUji{
+	hasil := make([]BarisBenchmark, 0, len(daftarN))
+	for _, n := range daftarN {
+		potongan := daftarPemainAktif[:n]
+		baris := BarisBenchmark{
 			UkuranN:    n,
-			Skenario:   skenario,
-			PanjangLCS: panjangLCS,
-			OpsIter:    opsIter,
-			WaktuIter:  waktuIter,
-			OpsMemo:    opsMemo,
-			WaktuMemo:  waktuMemo,
+			IterAktif:  pakaiIter,
+			RekAktif:   pakaiRek,
+			LebihCepat: "-",
 		}
 
-		if skenario == "terbaik" || n <= batasRekursifMurni {
-			ulangMurni := jumlahPengulangan(n, true, skenario)
-			_, opsMurni, waktuMurni := ukurWaktuMikro(ulangMurni, func() (int, int64) {
-				return lcsRekursifMurni(urutanA, urutanB)
-			})
-			baris.OpsMurni = opsMurni
-			baris.WaktuMurni = waktuMurni
-		} else {
-			baris.MurniDilewati = true
+		if pakaiIter {
+			ops, mikro := jalankanBatchIteratif(urutanAcuan, potongan, req.JumlahAtribut)
+			baris.IterOps = ops
+			baris.IterMikro = mikro
+			baris.IterMs = mikro / 1000.0
 		}
 
-		daftarHasil = append(daftarHasil, baris)
+		if pakaiRek {
+			ops, mikro := jalankanBatchRekursif(urutanAcuan, potongan, req.JumlahAtribut)
+			baris.RekOps = ops
+			baris.RekMikro = mikro
+			baris.RekMs = mikro / 1000.0
+		}
+
+		if pakaiIter && pakaiRek && baris.IterMikro > 0 {
+			baris.RasioRek = baris.RekMikro / baris.IterMikro
+			if baris.IterMikro <= baris.RekMikro {
+				baris.LebihCepat = "Iteratif"
+			} else {
+				baris.LebihCepat = "Rekursif"
+			}
+		}
+
+		hasil = append(hasil, baris)
 	}
 
-	cetakTabelHasil(daftarHasil)
-	cetakGrafik(daftarHasil)
+	maksN := daftarN[len(daftarN)-1]
+	topMirip := cariTopPemainMirip(acuan, daftarPemainAktif[:maksN], req.JumlahAtribut, 10)
 
-	namaCSV := fmt.Sprintf("hasil_uji_lcs_%s.csv", skenario)
-	if gagal := simpanKeCSV(namaCSV, daftarHasil); gagal == nil {
-		fmt.Printf("\n[OK] Data hasil pengujian disimpan ke '%s' (siap dibuka di Excel untuk grafik laporan).\n", namaCSV)
-	}
+	kirimJSON(w, ResponBenchmark{
+		Acuan:         acuan,
+		Metode:        req.Metode,
+		JumlahAtribut: req.JumlahAtribut,
+		MaksBarisUji:  maksN,
+		Hasil:         hasil,
+		TopMirip:      topMirip,
+		Ringkasan:     buatRingkasan(hasil, req.JumlahAtribut),
+	})
 }
 
-// Menu 4: Muat dataset CSV FIFA dari Kaggle (opsional)
-func menuMuatCSV(pembaca *bufio.Reader, dataLama []Pemain) []Pemain {
-	fmt.Println("\n=== MUAT DATASET CSV FIFA (KAGGLE) ===")
-	fmt.Println("Dataset: https://www.kaggle.com/datasets/bryanb/fifa-player-stats-database")
-	fmt.Println("Letakkan file CSV di folder yang sama dengan tubes.go.")
-	namaFile := bacaTeks(pembaca, "Masukkan nama file CSV: ")
-	batas := bacaAngka(pembaca, "Jumlah pemain maksimal yang dimuat (misal 20): ")
-	if batas <= 0 {
-		batas = 20
+func tanganiBandingkan(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Metode harus POST", http.StatusMethodNotAllowed)
+		return
+	}
+	inisialisasiDataset()
+
+	var req PermintaanBandingkan
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Format JSON tidak valid", http.StatusBadRequest)
+		return
+	}
+	total := len(daftarPemainAktif)
+	if req.Indeks1 < 0 || req.Indeks1 >= total || req.Indeks2 < 0 || req.Indeks2 >= total {
+		http.Error(w, "Indeks pemain tidak valid", http.StatusBadRequest)
+		return
+	}
+	if req.JumlahAtribut < 5 || req.JumlahAtribut > len(labelAtributFIFA) {
+		req.JumlahAtribut = len(labelAtributFIFA)
 	}
 
-	dataMuat, gagal := bacaDataCSV(namaFile, batas)
-	if gagal != nil {
-		fmt.Printf("[Gagal] %v. Tetap menggunakan %d data pemain bawaan.\n", gagal, len(dataLama))
-		return dataLama
+	p1 := daftarPemainAktif[req.Indeks1]
+	p2 := daftarPemainAktif[req.Indeks2]
+	m := req.JumlahAtribut
+	u1 := p1.UrutanTier[:m]
+	u2 := p2.UrutanTier[:m]
+
+	panjang, _, dp := lcsIteratif(u1, u2)
+	pola, idx1, idx2 := lacakDetailLCS(u1, u2, dp)
+	persen := (float64(panjang) / float64(m)) * 100.0
+
+	kategori := "Berbeda Signifikan"
+	switch {
+	case persen >= 80:
+		kategori = "Sangat Mirip"
+	case persen >= 60:
+		kategori = "Cukup Mirip"
+	case persen >= 40:
+		kategori = "Sedikit Mirip"
 	}
-	fmt.Printf("[Sukses] Berhasil memuat %d pemain dari '%s'!\n", len(dataMuat), namaFile)
-	return dataMuat
+
+	const ulang = 200
+	var iterOps, rekOps int64
+
+	mulaiIter := time.Now()
+	for i := 0; i < ulang; i++ {
+		_, iterOps, _ = lcsIteratif(u1, u2)
+	}
+	iterMikro := float64(time.Since(mulaiIter).Nanoseconds()) / float64(ulang) / 1000.0
+
+	mulaiRek := time.Now()
+	for i := 0; i < ulang; i++ {
+		_, rekOps = lcsRekursif(u1, u2)
+	}
+	rekMikro := float64(time.Since(mulaiRek).Nanoseconds()) / float64(ulang) / 1000.0
+
+	kirimJSON(w, ResponBandingkan{
+		Pemain1:       p1,
+		Pemain2:       p2,
+		AtributDipake: labelAtributFIFA[:m],
+		PanjangLCS:    panjang,
+		PersenMirip:   persen,
+		Kategori:      kategori,
+		PolaCocok:     pola,
+		IndeksCocok1:  idx1,
+		IndeksCocok2:  idx2,
+		IterMikro:     iterMikro,
+		IterOps:       iterOps,
+		RekMikro:      rekMikro,
+		RekOps:        rekOps,
+	})
 }
 
 func main() {
-	pembaca := bufio.NewReader(os.Stdin)
-	daftarPemain := daftarPemainBawaan()
+	inisialisasiDataset()
 
-	for {
-		fmt.Println("\n=================================================================")
-		fmt.Println("   TUGAS BESAR ANALISIS KOMPLEKSITAS ALGORITMA (AKA) - TOPIK 76  ")
-		fmt.Println("   Kemiripan Gaya Pemain FIFA Menggunakan Algoritma LCS          ")
-		fmt.Println("=================================================================")
-		fmt.Printf("Dataset aktif: %d pemain FIFA (Tier: S=85+, A=75-84, B=65-74, C=50-64, D=<50)\n", len(daftarPemain))
-		fmt.Println("-----------------------------------------------------------------")
-		fmt.Println("1. Bandingkan Kemiripan Gaya 2 Pemain FIFA (Studi Kasus)")
-		fmt.Println("2. Uji Satuan (Pilih Metode Iteratif/Rekursif & Input Size n)")
-		fmt.Println("3. Benchmark Multi Input Size (Tabel + Grafik + Export CSV)")
-		fmt.Println("4. Muat Dataset CSV FIFA Kaggle (Opsional)")
-		fmt.Println("0. Keluar")
-		fmt.Println("-----------------------------------------------------------------")
+	http.HandleFunc("/api/info", tanganiInfo)
+	http.HandleFunc("/api/pemain", tanganiPemain)
+	http.HandleFunc("/api/benchmark", tanganiBenchmark)
+	http.HandleFunc("/api/bandingkan", tanganiBandingkan)
+	http.Handle("/", http.FileServer(http.Dir("public")))
 
-		pilihan := bacaAngka(pembaca, "Pilih menu (0-4): ")
-		switch pilihan {
-		case 1:
-			menuBandingkanPemain(pembaca, daftarPemain)
-		case 2:
-			menuUjiSatuan(pembaca)
-		case 3:
-			menuUjiBanyak(pembaca)
-		case 4:
-			daftarPemain = menuMuatCSV(pembaca, daftarPemain)
-		case 0:
-			fmt.Println("Program selesai. Terima kasih.")
-			return
-		default:
-			fmt.Println("Menu tidak valid. Silakan pilih 0-4.")
-		}
-	}
+	fmt.Printf("Server aktif di http://localhost:8080 | Dataset: %s (%d baris)\n", sumberDataset, len(daftarPemainAktif))
+	log.Fatal(http.ListenAndServe(":8080", nil))
 }
