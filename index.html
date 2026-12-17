@@ -30,7 +30,7 @@
 
       <div class="dataset-pill">
         <span class="status-dot"></span>
-        <span id="infoDataset">Memuat dataset...</span>
+        <span id="infoDataset">Memuat dataset CSV...</span>
       </div>
     </div>
   </header>
@@ -133,7 +133,7 @@
           <div class="card-head">
             <div>
               <h2 class="card-title">Tabel Perbandingan Eksekusi</h2>
-              <p class="card-subtitle">Data pengukuran aktual dari backend Go pada setiap variasi input size n.</p>
+              <p class="card-subtitle">Data pengukuran aktual pada setiap variasi input size n.</p>
             </div>
             <button class="btn btn-secondary" id="btnUnduhCSV" type="button">Ekspor CSV</button>
           </div>
@@ -264,12 +264,20 @@
 
   <footer class="footer">
     <div class="footer-inner">
-      <span>Tugas Besar Analisis Kompleksitas Algoritma &mdash; Implementasi LCS (Go + Chart.js)</span>
-      <span class="mono">localhost:8080</span>
+      <span>Tugas Besar Analisis Kompleksitas Algoritma &mdash; Implementasi LCS (Chart.js)</span>
+      <span class="mono">GitHub Pages</span>
     </div>
   </footer>
 
   <script>
+    const FILE_DATASET = 'FIFA17_official_data.csv';
+    const DAFTAR_ATRIBUT = [
+      'Crossing', 'Finishing', 'ShortPassing', 'Dribbling', 'LongPassing',
+      'BallControl', 'Acceleration', 'SprintSpeed', 'Agility', 'Reactions',
+      'ShotPower', 'Stamina', 'Strength', 'Vision', 'GKDiving'
+    ];
+
+    let dataPemain = [];
     let dataBenchTerakhir = null;
     let modeGrafik = 'waktu';
     let grafikInstance = null;
@@ -279,7 +287,262 @@
       progressBar.classList.toggle('aktif', aktif);
     }
 
-    // Navigasi antar tab utama
+    // ==================== PARSER CSV ====================
+    function parseCSVLine(line) {
+      const result = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === ',' && !inQuotes) {
+          result.push(cur);
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      result.push(cur);
+      return result;
+    }
+
+    function normalisasiHeader(s) {
+      return s.replace(/^\uFEFF/, '').trim().toLowerCase().replace(/[\s_]+/g, '');
+    }
+
+    function parseAngka(s) {
+      if (!s) return 0;
+      const n = parseFloat(s.trim());
+      return isNaN(n) ? 0 : Math.floor(n);
+    }
+
+    function bersihkanPosisi(s) {
+      if (!s) return '-';
+      let str = s.trim();
+      const awal = str.indexOf('>');
+      const akhir = str.lastIndexOf('<');
+      if (awal !== -1 && akhir > awal) {
+        str = str.slice(awal + 1, akhir).trim();
+      }
+      return str || '-';
+    }
+
+    function konversiTier(nilai) {
+      if (nilai >= 85) return 'S';
+      if (nilai >= 75) return 'A';
+      if (nilai >= 65) return 'B';
+      if (nilai >= 50) return 'C';
+      return 'D';
+    }
+
+    async function muatDatasetCSV() {
+      setLoading(true);
+      try {
+        const res = await fetch('./' + FILE_DATASET);
+        if (!res.ok) throw new Error('Gagal mengunduh CSV');
+        const text = await res.text();
+        const lines = text.split(/\r?\n/);
+        if (lines.length < 2) throw new Error('CSV kosong');
+
+        const headers = parseCSVLine(lines[0]);
+        const petaKolom = {};
+        headers.forEach((h, idx) => {
+          petaKolom[normalisasiHeader(h)] = idx;
+        });
+
+        const cariKolom = (...kandidat) => {
+          for (const k of kandidat) {
+            const norm = normalisasiHeader(k);
+            if (petaKolom[norm] !== undefined) return petaKolom[norm];
+          }
+          return -1;
+        };
+
+        const colNama = cariKolom('Name');
+        const colKlub = cariKolom('Club');
+        const colOverall = cariKolom('Overall');
+        const colPosisi = cariKolom('Best Position', 'Position');
+        const colAtribut = DAFTAR_ATRIBUT.map((atr) => cariKolom(atr));
+
+        const hasil = [];
+        for (let r = 1; r < lines.length; r++) {
+          const raw = lines[r];
+          if (!raw || !raw.trim()) continue;
+          const row = parseCSVLine(raw);
+          if (colNama < 0 || colNama >= row.length) continue;
+
+          const nama = row[colNama].trim();
+          if (!nama) continue;
+
+          const klub = (colKlub >= 0 && colKlub < row.length && row[colKlub].trim()) ? row[colKlub].trim() : '-';
+          const posisi = (colPosisi >= 0 && colPosisi < row.length) ? bersihkanPosisi(row[colPosisi]) : '-';
+          const overall = (colOverall >= 0 && colOverall < row.length) ? parseAngka(row[colOverall]) : 0;
+
+          const statAsli = new Array(DAFTAR_ATRIBUT.length);
+          const urutanTier = new Array(DAFTAR_ATRIBUT.length);
+          for (let i = 0; i < colAtribut.length; i++) {
+            const cIdx = colAtribut[i];
+            const val = (cIdx >= 0 && cIdx < row.length) ? parseAngka(row[cIdx]) : 0;
+            statAsli[i] = val;
+            urutanTier[i] = konversiTier(val);
+          }
+
+          hasil.push({
+            indeks: hasil.length,
+            nama,
+            posisi,
+            klub,
+            overall,
+            statAsli,
+            urutanTier,
+            searchKey: (nama + ' ' + klub + ' ' + posisi).toLowerCase()
+          });
+        }
+
+        dataPemain = hasil;
+        document.getElementById('infoDataset').textContent =
+          FILE_DATASET + ' · ' + dataPemain.length.toLocaleString('id-ID') + ' baris';
+        return true;
+      } catch (err) {
+        document.getElementById('infoDataset').textContent = 'Gagal memuat file CSV';
+        console.error(err);
+        return false;
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    // ==================== SORTING MANUAL ====================
+    function insertionSortInt(arr) {
+      for (let i = 1; i < arr.length; i++) {
+        const key = arr[i];
+        let j = i - 1;
+        while (j >= 0 && arr[j] > key) {
+          arr[j + 1] = arr[j];
+          j--;
+        }
+        arr[j + 1] = key;
+      }
+    }
+
+    function selectionSortTopK(arr, k) {
+      const n = arr.length;
+      const batas = Math.min(k, n);
+      for (let i = 0; i < batas; i++) {
+        let idxMax = i;
+        for (let j = i + 1; j < n; j++) {
+          if (
+            arr[j].panjangLCS > arr[idxMax].panjangLCS ||
+            (arr[j].panjangLCS === arr[idxMax].panjangLCS && arr[j].overall > arr[idxMax].overall)
+          ) {
+            idxMax = j;
+          }
+        }
+        if (idxMax !== i) {
+          const tmp = arr[i];
+          arr[i] = arr[idxMax];
+          arr[idxMax] = tmp;
+        }
+      }
+    }
+
+    // ==================== ALGORITMA LCS ====================
+    function lcsIteratif(a, b, m) {
+      const cols = m + 1;
+      const dp = new Int32Array(cols * cols);
+      let ops = 0;
+      for (let i = 1; i <= m; i++) {
+        const row = i * cols;
+        const prevRow = (i - 1) * cols;
+        const ai = a[i - 1];
+        for (let j = 1; j <= m; j++) {
+          ops++;
+          if (ai === b[j - 1]) {
+            dp[row + j] = dp[prevRow + j - 1] + 1;
+          } else {
+            const atas = dp[prevRow + j];
+            const kiri = dp[row + j - 1];
+            dp[row + j] = atas >= kiri ? atas : kiri;
+          }
+        }
+      }
+      return { panjang: dp[m * cols + m], ops };
+    }
+
+    function lcsRekursif(a, b, m) {
+      const cols = m + 1;
+      const memo = new Int32Array(cols * cols).fill(-1);
+      let ops = 0;
+
+      function solve(i, j) {
+        if (i === 0 || j === 0) return 0;
+        const idx = i * cols + j;
+        if (memo[idx] !== -1) return memo[idx];
+        ops++;
+        let res;
+        if (a[i - 1] === b[j - 1]) {
+          res = 1 + solve(i - 1, j - 1);
+        } else {
+          const atas = solve(i - 1, j);
+          const kiri = solve(i, j - 1);
+          res = atas >= kiri ? atas : kiri;
+        }
+        memo[idx] = res;
+        return res;
+      }
+
+      const panjang = solve(m, m);
+      return { panjang, ops };
+    }
+
+    function lcsBacktrack(a, b, m) {
+      const cols = m + 1;
+      const dp = new Int32Array(cols * cols);
+      for (let i = 1; i <= m; i++) {
+        const row = i * cols;
+        const prevRow = (i - 1) * cols;
+        for (let j = 1; j <= m; j++) {
+          if (a[i - 1] === b[j - 1]) {
+            dp[row + j] = dp[prevRow + j - 1] + 1;
+          } else {
+            const atas = dp[prevRow + j];
+            const kiri = dp[row + j - 1];
+            dp[row + j] = atas >= kiri ? atas : kiri;
+          }
+        }
+      }
+
+      const pola = [];
+      const idx1 = [];
+      const idx2 = [];
+      let i = m, j = m;
+      while (i > 0 && j > 0) {
+        if (a[i - 1] === b[j - 1]) {
+          pola.push(a[i - 1]);
+          idx1.push(i - 1);
+          idx2.push(j - 1);
+          i--;
+          j--;
+        } else if (dp[(i - 1) * cols + j] >= dp[i * cols + (j - 1)]) {
+          i--;
+        } else {
+          j--;
+        }
+      }
+
+      pola.reverse();
+      idx1.reverse();
+      idx2.reverse();
+      return { panjang: dp[m * cols + m], pola, idx1, idx2 };
+    }
+
+    // ==================== UI & NAVIGASI ====================
     document.querySelectorAll('.nav-tab').forEach((btn) => {
       btn.addEventListener('click', () => {
         const target = btn.dataset.view;
@@ -291,14 +554,12 @@
       });
     });
 
-    // Preset input size n
     document.querySelectorAll('[data-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
         document.getElementById('inputDaftarN').value = btn.dataset.preset;
       });
     });
 
-    // Debounce sederhana untuk pencarian pemain
     function debounce(fn, delay) {
       let timer;
       return (...args) => {
@@ -307,22 +568,18 @@
       };
     }
 
-    async function muatInfo() {
-      try {
-        const res = await fetch('/api/info');
-        const info = await res.json();
-        document.getElementById('infoDataset').textContent =
-          info.sumberData + ' · ' + info.totalPemain.toLocaleString('id-ID') + ' baris';
-      } catch (e) {
-        document.getElementById('infoDataset').textContent = 'Server Go tidak terhubung';
-      }
-    }
-
-    async function muatPemain(selectId, query, defaultIdx) {
-      const res = await fetch('/api/pemain?q=' + encodeURIComponent(query || '') + '&limit=40');
-      const daftar = await res.json();
+    function muatPemain(selectId, query, defaultIdx) {
+      const q = (query || '').trim().toLowerCase();
       const sel = document.getElementById(selectId);
       sel.innerHTML = '';
+
+      const daftar = [];
+      for (let i = 0; i < dataPemain.length; i++) {
+        if (!q || dataPemain[i].searchKey.includes(q)) {
+          daftar.push(dataPemain[i]);
+          if (daftar.length >= 40) break;
+        }
+      }
 
       if (daftar.length === 0) {
         const opt = document.createElement('option');
@@ -346,33 +603,39 @@
 
     document.getElementById('cariAcuan').addEventListener('input', debounce((e) => {
       muatPemain('pilihAcuan', e.target.value, 0);
-    }, 180));
+    }, 150));
 
     document.getElementById('cariP1').addEventListener('input', debounce((e) => {
       muatPemain('pilihP1', e.target.value, 0);
-    }, 180));
+    }, 150));
 
     document.getElementById('cariP2').addEventListener('input', debounce((e) => {
       muatPemain('pilihP2', e.target.value, 0);
-    }, 180));
+    }, 150));
 
     // ==================== BENCHMARK MULTI INPUT SIZE ====================
     document.getElementById('btnJalankan').addEventListener('click', jalankanBenchmark);
 
-    async function jalankanBenchmark() {
+    function jalankanBenchmark() {
+      if (dataPemain.length === 0) {
+        alert('Dataset CSV belum selesai dimuat.');
+        return;
+      }
+
       const indeksAcuan = parseInt(document.getElementById('pilihAcuan').value, 10);
       const metode = document.getElementById('pilihMetode').value;
-      const jumlahAtribut = parseInt(document.getElementById('pilihAtribut').value, 10);
-      const daftarN = document.getElementById('inputDaftarN').value
+      const m = parseInt(document.getElementById('pilihAtribut').value, 10);
+      const rawN = document.getElementById('inputDaftarN').value
         .split(',')
         .map((s) => parseInt(s.trim(), 10))
-        .filter((v) => !isNaN(v) && v >= 1);
+        .filter((v) => !isNaN(v) && v >= 1)
+        .map((v) => Math.min(v, dataPemain.length));
 
       if (isNaN(indeksAcuan)) {
         alert('Pilih pemain acuan terlebih dahulu.');
         return;
       }
-      if (daftarN.length === 0) {
+      if (rawN.length === 0) {
         alert('Masukkan minimal satu angka variasi input size n (contoh: 10, 50, 100, 1000).');
         return;
       }
@@ -382,29 +645,118 @@
       btn.textContent = 'Memproses...';
       setLoading(true);
 
-      try {
-        const res = await fetch('/api/benchmark', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ indeksAcuan, daftarN, metode, jumlahAtribut })
-        });
-        if (!res.ok) throw new Error('Gagal menjalankan pengujian');
+      setTimeout(() => {
+        try {
+          insertionSortInt(rawN);
+          const unikN = [];
+          for (const n of rawN) {
+            if (unikN.length === 0 || unikN[unikN.length - 1] !== n) unikN.push(n);
+          }
 
-        const data = await res.json();
-        dataBenchTerakhir = data;
-        tampilkanHasilBenchmark(data);
-      } catch (err) {
-        alert('Terjadi kesalahan saat memproses benchmark di server Go.');
-      } finally {
-        btn.disabled = false;
-        btn.textContent = 'Jalankan Pengujian';
-        setLoading(false);
-      }
+          const acuan = dataPemain[indeksAcuan];
+          const seqAcuan = acuan.urutanTier;
+          const jalankanIter = metode === 'keduanya' || metode === 'iteratif';
+          const jalankanRek = metode === 'keduanya' || metode === 'rekursif';
+
+          const hasil = [];
+          for (const n of unikN) {
+            const item = {
+              ukuranN: n,
+              iterAktif: jalankanIter,
+              iterMs: 0,
+              iterMikro: 0,
+              iterOps: 0,
+              rekAktif: jalankanRek,
+              rekMs: 0,
+              rekMikro: 0,
+              rekOps: 0,
+              rasioRek: 0,
+              lebihCepat: ''
+            };
+
+            if (jalankanIter) {
+              const t0 = performance.now();
+              let totalOps = 0;
+              for (let i = 0; i < n; i++) {
+                totalOps += lcsIteratif(seqAcuan, dataPemain[i].urutanTier, m).ops;
+              }
+              const dtMs = performance.now() - t0;
+              item.iterMs = dtMs;
+              item.iterMikro = dtMs * 1000;
+              item.iterOps = totalOps;
+            }
+
+            if (jalankanRek) {
+              const t0 = performance.now();
+              let totalOps = 0;
+              for (let i = 0; i < n; i++) {
+                totalOps += lcsRekursif(seqAcuan, dataPemain[i].urutanTier, m).ops;
+              }
+              const dtMs = performance.now() - t0;
+              item.rekMs = dtMs;
+              item.rekMikro = dtMs * 1000;
+              item.rekOps = totalOps;
+            }
+
+            if (jalankanIter && jalankanRek) {
+              item.rasioRek = item.iterMs > 0 ? (item.rekMs / item.iterMs) : 1;
+              item.lebihCepat = item.iterMs <= item.rekMs ? 'Iteratif' : 'Rekursif';
+            }
+
+            hasil.push(item);
+          }
+
+          // Top 10 pemain paling mirip dengan Selection Sort
+          const maksN = unikN[unikN.length - 1];
+          const kandidat = [];
+          for (let i = 0; i < maksN; i++) {
+            if (dataPemain[i].indeks === acuan.indeks) continue;
+            const bt = lcsBacktrack(seqAcuan, dataPemain[i].urutanTier, m);
+            kandidat.push({
+              nama: dataPemain[i].nama,
+              posisi: dataPemain[i].posisi,
+              klub: dataPemain[i].klub,
+              overall: dataPemain[i].overall,
+              panjangLCS: bt.panjang,
+              persenMirip: (bt.panjang / m) * 100,
+              polaCocok: bt.pola
+            });
+          }
+
+          selectionSortTopK(kandidat, 10);
+          const topMirip = kandidat.slice(0, 10).map((p, idx) => ({ ...p, peringkat: idx + 1 }));
+
+          const akhir = hasil[hasil.length - 1];
+          let ringkasan = '';
+          if (jalankanIter && jalankanRek) {
+            ringkasan = `Pada n = ${akhir.ukuranN.toLocaleString('id-ID')} baris (${m} atribut), LCS Iteratif membutuhkan ${akhir.iterMs.toFixed(3)} ms (${akhir.iterOps.toLocaleString('id-ID')} operasi) sedangkan LCS Rekursif membutuhkan ${akhir.rekMs.toFixed(3)} ms (${akhir.rekOps.toLocaleString('id-ID')} operasi). Metode ${akhir.lebihCepat} tercatat lebih cepat pada skala maksimal ini.`;
+          } else if (jalankanIter) {
+            ringkasan = `Pengujian LCS Iteratif terhadap ${akhir.ukuranN.toLocaleString('id-ID')} baris (${m} atribut) selesai dalam ${akhir.iterMs.toFixed(3)} ms dengan total ${akhir.iterOps.toLocaleString('id-ID')} operasi dasar.`;
+          } else {
+            ringkasan = `Pengujian LCS Rekursif terhadap ${akhir.ukuranN.toLocaleString('id-ID')} baris (${m} atribut) selesai dalam ${akhir.rekMs.toFixed(3)} ms dengan total ${akhir.rekOps.toLocaleString('id-ID')} operasi dasar.`;
+          }
+
+          dataBenchTerakhir = {
+            acuan,
+            metode,
+            jumlahAtribut: m,
+            maksBarisUji: maksN,
+            ringkasan,
+            hasil,
+            topMirip
+          };
+
+          tampilkanHasilBenchmark(dataBenchTerakhir);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Jalankan Pengujian';
+          setLoading(false);
+        }
+      }, 20);
     }
 
     function tampilkanHasilBenchmark(data) {
-      const area = document.getElementById('areaHasilBench');
-      area.style.display = 'block';
+      document.getElementById('areaHasilBench').style.display = 'block';
 
       const akhir = data.hasil[data.hasil.length - 1];
       const kpiGrid = document.getElementById('kpiGrid');
@@ -421,7 +773,7 @@
       if (akhir.iterAktif && akhir.rekAktif) {
         const rasio = akhir.rasioRek >= 1
           ? akhir.rasioRek.toFixed(2) + 'x'
-          : (1 / akhir.rasioRek).toFixed(2) + 'x';
+          : (akhir.rasioRek > 0 ? (1 / akhir.rasioRek).toFixed(2) + 'x' : '1.00x');
         kpiHTML += buatKPI('Lebih Cepat', akhir.lebihCepat, 'Selisih rasio ' + rasio + ' pada n=' + akhir.ukuranN.toLocaleString('id-ID'));
       } else {
         kpiHTML += buatKPI('Panjang Urutan (m)', data.jumlahAtribut + ' atribut', 'Kompleksitas O(n · m²)');
@@ -553,9 +905,7 @@
         });
       }
 
-      if (grafikInstance) {
-        grafikInstance.destroy();
-      }
+      if (grafikInstance) grafikInstance.destroy();
 
       grafikInstance = new Chart(ctx, {
         type: 'line',
@@ -563,14 +913,8 @@
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          animation: {
-            duration: 500,
-            easing: 'easeOutQuart'
-          },
-          interaction: {
-            mode: 'index',
-            intersect: false
-          },
+          animation: { duration: 500, easing: 'easeOutQuart' },
+          interaction: { mode: 'index', intersect: false },
           plugins: {
             legend: {
               position: 'top',
@@ -675,34 +1019,55 @@
     });
 
     // ==================== BANDINGKAN 2 PEMAIN ====================
-    document.getElementById('btnBandingkan').addEventListener('click', async () => {
+    function kategoriKemiripan(persen) {
+      if (persen >= 80) return 'Sangat Mirip';
+      if (persen >= 60) return 'Cukup Mirip';
+      if (persen >= 40) return 'Kemiripan Sedang';
+      return 'Gaya Berbeda';
+    }
+
+    document.getElementById('btnBandingkan').addEventListener('click', () => {
       const indeks1 = parseInt(document.getElementById('pilihP1').value, 10);
       const indeks2 = parseInt(document.getElementById('pilihP2').value, 10);
-      const jumlahAtribut = parseInt(document.getElementById('pilihAtributH2H').value, 10);
+      const m = parseInt(document.getElementById('pilihAtributH2H').value, 10);
 
       if (isNaN(indeks1) || isNaN(indeks2)) {
         alert('Pilih kedua pemain terlebih dahulu.');
         return;
       }
 
-      setLoading(true);
-      document.getElementById('statusH2H').textContent = 'Menghitung LCS...';
+      const p1 = dataPemain[indeks1];
+      const p2 = dataPemain[indeks2];
 
-      try {
-        const res = await fetch('/api/bandingkan', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ indeks1, indeks2, jumlahAtribut })
-        });
-        const data = await res.json();
-        tampilkanHasilH2H(data);
-        document.getElementById('statusH2H').textContent =
-          'Selesai: ' + data.pemain1.nama + ' vs ' + data.pemain2.nama + '.';
-      } catch (err) {
-        document.getElementById('statusH2H').textContent = 'Gagal memproses perbandingan.';
-      } finally {
-        setLoading(false);
-      }
+      const t0Iter = performance.now();
+      const resIter = lcsIteratif(p1.urutanTier, p2.urutanTier, m);
+      const iterMikro = (performance.now() - t0Iter) * 1000;
+
+      const t0Rek = performance.now();
+      const resRek = lcsRekursif(p1.urutanTier, p2.urutanTier, m);
+      const rekMikro = (performance.now() - t0Rek) * 1000;
+
+      const bt = lcsBacktrack(p1.urutanTier, p2.urutanTier, m);
+      const persenMirip = (bt.panjang / m) * 100;
+
+      tampilkanHasilH2H({
+        pemain1: p1,
+        pemain2: p2,
+        atributDipake: DAFTAR_ATRIBUT.slice(0, m),
+        panjangLCS: bt.panjang,
+        persenMirip,
+        kategori: kategoriKemiripan(persenMirip),
+        polaCocok: bt.pola,
+        indeksCocok1: bt.idx1,
+        indeksCocok2: bt.idx2,
+        iterMikro,
+        iterOps: resIter.ops,
+        rekMikro,
+        rekOps: resRek.ops
+      });
+
+      document.getElementById('statusH2H').textContent =
+        'Selesai: ' + p1.nama + ' vs ' + p2.nama + '.';
     });
 
     function tampilkanHasilH2H(data) {
@@ -750,13 +1115,11 @@
 
     // Inisialisasi awal
     async function init() {
-      await muatInfo();
-      await Promise.all([
-        muatPemain('pilihAcuan', '', 0),
-        muatPemain('pilihP1', '', 0),
-        muatPemain('pilihP2', '', 1)
-      ]);
-      // Langsung jalankan uji default agar tampilan langsung terisi saat dibuka
+      const ok = await muatDatasetCSV();
+      if (!ok) return;
+      muatPemain('pilihAcuan', '', 0);
+      muatPemain('pilihP1', '', 0);
+      muatPemain('pilihP2', '', 1);
       jalankanBenchmark();
     }
 
