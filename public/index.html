@@ -43,7 +43,7 @@
           <h1>Perbandingan LCS Iteratif vs Rekursif</h1>
           <p>Mengukur waktu eksekusi pencocokan gaya permainan terhadap <strong>n baris data pemain</strong> dari dataset FIFA berdasarkan urutan tier atribut performa (S, A, B, C, D).</p>
         </div>
-        <div class="complexity-tag mono">Kompleksitas: O(n &middot; m&sup2;)</div>
+        <div class="complexity-tag mono">Kompleksitas: O(n · m²)</div>
       </div>
 
       <!-- Panel Konfigurasi -->
@@ -181,7 +181,10 @@
           <h1>Inspeksi LCS Antar 2 Pemain</h1>
           <p>Lihat rincian pencocokan <em>Longest Common Subsequence</em> dari profil atribut dua pemain FIFA secara langsung beserta waktu eksekusinya.</p>
         </div>
-        <div class="complexity-tag mono">Tier: S(&ge;85) A(75-84) B(65-74) C(50-64) D(&lt;50)</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <div class="complexity-tag mono">Kompleksitas LCS: O(n · m)</div>
+          <div class="complexity-tag mono">Tier: S(&ge;85) A(75-84) B(65-74) C(50-64) D(&lt;50)</div>
+        </div>
       </div>
 
       <section class="card">
