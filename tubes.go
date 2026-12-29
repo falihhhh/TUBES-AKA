@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -126,9 +127,8 @@ var (
 	muBench    sync.Mutex
 )
 
-// ==================== SORTING MANUAL (PENGGANTI IMPORT "sort") ====================
+// ==================== SORTING MANUAL ====================
 
-// 1. Insertion Sort: mengurutkan daftar variasi input size n dari kecil ke besar
 func insertionSortInt(arr []int) {
 	for i := 1; i < len(arr); i++ {
 		key := arr[i]
@@ -141,7 +141,6 @@ func insertionSortInt(arr []int) {
 	}
 }
 
-// 2. Selection Sort: mengambil Top-K pemain paling mirip (skor LCS tertinggi, tie-breaker Overall)
 func selectionSortTopK(arr []HasilMirip, k int) {
 	n := len(arr)
 	batas := k
@@ -163,9 +162,8 @@ func selectionSortTopK(arr []HasilMirip, k int) {
 	}
 }
 
-// ==================== ALGORITMA LCS ====================
+// ==================== ALGORITMA INTI LCS ====================
 
-// LCS Iteratif (Bottom-Up Dynamic Programming)
 func lcsIteratif(a, b []string) (int, int64) {
 	m := len(a)
 	n := len(b)
@@ -191,7 +189,6 @@ func lcsIteratif(a, b []string) (int, int64) {
 	return dp[m][n], ops
 }
 
-// LCS Rekursif (Top-Down dengan Memoisasi)
 func lcsRekursif(a, b []string) (int, int64) {
 	m := len(a)
 	n := len(b)
@@ -231,7 +228,6 @@ func lcsRekursif(a, b []string) (int, int64) {
 	return hasil, ops
 }
 
-// Rekonstruksi pola subsequence & indeks atribut yang cocok
 func lcsBacktrack(a, b []string) (int, []string, []int, []int) {
 	m := len(a)
 	n := len(b)
@@ -269,8 +265,6 @@ func lcsBacktrack(a, b []string) (int, []string, []int, []int) {
 			j--
 		}
 	}
-
-	// Balik urutan karena backtrack berjalan dari belakang ke depan
 	for l, r := 0, len(pola)-1; l < r; l, r = l+1, r-1 {
 		pola[l], pola[r] = pola[r], pola[l]
 		idx1[l], idx1[r] = idx1[r], idx1[l]
@@ -500,7 +494,6 @@ func handleBenchmark(w http.ResponseWriter, r *http.Request) {
 		metode = "keduanya"
 	}
 
-	// Filter batas valid, urutkan dengan Insertion Sort manual, lalu hapus duplikat
 	validN := make([]int, 0, len(req.DaftarN))
 	for _, n := range req.DaftarN {
 		if n < 1 {
@@ -584,7 +577,6 @@ func handleBenchmark(w http.ResponseWriter, r *http.Request) {
 		hasilBench = append(hasilBench, item)
 	}
 
-	// Hitung Top 10 pemain paling mirip dari input size n terbesar menggunakan Selection Sort
 	maksN := unikN[len(unikN)-1]
 	kandidat := make([]HasilMirip, 0, maksN)
 	for i := 0; i < maksN; i++ {
@@ -612,7 +604,6 @@ func handleBenchmark(w http.ResponseWriter, r *http.Request) {
 		kandidat[i].Peringkat = i + 1
 	}
 
-	// Ringkasan analisis
 	akhir := hasilBench[len(hasilBench)-1]
 	var ringkasan string
 	if jalankanIter && jalankanRek {
@@ -720,6 +711,13 @@ func handleBandingkan(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func cariDirStatis() string {
+	if _, err := os.Stat(filepath.Join("public", "index.html")); err == nil {
+		return "public"
+	}
+	return "."
+}
+
 func main() {
 	var err error
 	dataPemain, err = muatDataset(fileDataset)
@@ -728,17 +726,19 @@ func main() {
 	}
 	fmt.Printf("Dataset %s berhasil dimuat (%d pemain).\n", fileDataset, len(dataPemain))
 
+	dirStatis := cariDirStatis()
+
 	http.HandleFunc("/api/info", handleInfo)
 	http.HandleFunc("/api/pemain", handlePemain)
 	http.HandleFunc("/api/benchmark", handleBenchmark)
 	http.HandleFunc("/api/bandingkan", handleBandingkan)
-	http.Handle("/", http.FileServer(http.Dir("public")))
+	http.Handle("/", http.FileServer(http.Dir(dirStatis)))
 
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
 
-	fmt.Printf("Server berjalan di http://localhost:%s\n", port)
+	fmt.Printf("Menyajikan frontend dari folder '%s' di http://localhost:%s\n", dirStatis, port)
 	log.Fatal(http.ListenAndServe(":"+port, nil))
 }
