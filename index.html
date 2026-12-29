@@ -3,271 +3,454 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Analisis Algoritma LCS — FIFA Players Dataset</title>
+  <title>Analisis Kompleksitas LCS — FIFA 17</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
   <div class="progress-bar" id="progressBar"></div>
 
-  <header class="navbar">
+  <!-- ==================== FLOATING TOP NAVBAR (Tanpa Logo) ==================== -->
+  <header class="navbar" id="navbar">
     <div class="navbar-inner">
-      <div class="brand">
-        <div class="brand-mark mono">LCS</div>
-        <div>
-          <div class="brand-title">Analisis Kompleksitas LCS</div>
-          <div class="brand-sub">Tugas Besar AKA &middot; Topik 76</div>
-        </div>
-      </div>
+      <div class="nav-spacer" aria-hidden="true"></div>
 
-      <nav class="nav-tabs" role="tablist">
-        <button class="nav-tab aktif" data-view="benchmark" type="button">Benchmark &amp; Grafik</button>
-        <button class="nav-tab" data-view="bandingkan" type="button">Bandingkan 2 Pemain</button>
+      <nav class="nav-pills" aria-label="Navigasi halaman">
+        <span class="nav-indicator" id="navIndicator" aria-hidden="true"></span>
+        <button class="nav-tab aktif" id="navBeranda" data-page="beranda" type="button">Beranda</button>
+        <button class="nav-tab" id="navSemua" data-page="semua" type="button">1 vs Semua</button>
+        <button class="nav-tab" id="navH2H" data-page="h2h" type="button">1 vs 1</button>
       </nav>
 
-      <div class="dataset-pill">
-        <span class="status-dot"></span>
-        <span id="infoDataset">Memuat dataset CSV...</span>
+      <div class="nav-right">
+        <span class="status-pill mono">
+          <span class="status-live"></span>
+          <span id="infoDataset">Memuat...</span>
+        </span>
       </div>
     </div>
   </header>
 
-  <main class="container">
-    <!-- ==================== VIEW 1: BENCHMARK MULTI INPUT SIZE ==================== -->
-    <section class="view aktif" id="view-benchmark">
-      <div class="page-header">
-        <div>
-          <h1>Perbandingan LCS Iteratif vs Rekursif</h1>
-          <p>Mengukur waktu eksekusi pencocokan gaya permainan terhadap <strong>n baris data pemain</strong> dari dataset FIFA berdasarkan urutan tier atribut performa (S, A, B, C, D).</p>
+  <main class="app-main">
+    <!-- ==================== PAGE 1: BERANDA (LANDING PAGE + SCROLL VANISH) ==================== -->
+    <section class="page is-active" id="page-beranda" aria-label="Beranda">
+      <!-- Wrapper sticky: saat di-scroll ke bawah, hero mengecil, naik, dan menghilang penuh -->
+      <div class="hero-pin-wrapper" id="heroPinWrapper">
+        <div class="hero-stage" id="heroStage">
+          <div class="meadow-bg" aria-hidden="true"></div>
+          <div class="meadow-orb" aria-hidden="true"></div>
+          <div class="meadow-grain" aria-hidden="true"></div>
+
+          <div class="hero-content">
+            <div class="hero-kicker mono reveal-step" style="--step: 0">
+              <span>Tubes AKA &middot; Topik 76</span>
+              <span class="kicker-sep">/</span>
+              <span id="modeRuntimeLabel">Menyiapkan engine...</span>
+            </div>
+
+            <h1 class="hero-title" aria-label="Analisis presisi untuk algoritma LCS FIFA 17">
+              <span class="w-mask"><span class="w-in" style="--w: 1">Analisis</span></span>
+              <span class="w-mask"><span class="w-in" style="--w: 2">presisi</span></span>
+              <span class="w-mask"><span class="w-in" style="--w: 3">untuk</span></span>
+              <br>
+              <span class="w-mask"><span class="w-in title-accent-lime" style="--w: 4">algoritma</span></span>
+              <span class="w-mask"><span class="w-in title-accent-lime" style="--w: 5">LCS</span></span>
+              <span class="w-mask"><span class="w-in" style="--w: 6">FIFA</span></span>
+              <span class="w-mask"><span class="w-in" style="--w: 7">17</span></span>
+            </h1>
+
+            <p class="hero-sub reveal-step" style="--step: 4">
+              Ukur efisiensi pencocokan gaya bermain <strong>Iteratif (Bottom-Up DP)</strong> dan <strong>Rekursif (Memoization)</strong> terhadap 17.560 pemain berdasarkan urutan 15 atribut performa.
+            </p>
+
+            <div class="hero-meta-row mono reveal-step" style="--step: 5">
+              <span>Iteratif &Theta;(n &middot; m&sup2;)</span>
+              <span class="meta-dot">&middot;</span>
+              <span>Rekursif &Omega;(n &middot; m) &ndash; O(n &middot; m&sup2;)</span>
+              <span class="meta-dot">&middot;</span>
+              <span>Tier S &ndash; D</span>
+            </div>
+          </div>
+
+          <!-- Indikator scroll minimal -->
+          <div class="scroll-cue mono" id="scrollCue" aria-hidden="true">
+            <span>Scroll ke bawah</span>
+            <span class="scroll-cue-line"></span>
+          </div>
         </div>
-        <div class="complexity-tag mono">Kompleksitas: O(n · m²)</div>
       </div>
 
-      <!-- Panel Konfigurasi -->
-      <section class="card">
-        <div class="card-head">
-          <div>
-            <h2 class="card-title">Konfigurasi Pengujian</h2>
-            <p class="card-subtitle">Pilih pemain acuan, metode algoritma, serta variasi jumlah baris data CSV (n).</p>
+      <!-- Lembar kedua yang naik halus menggantikan hero -->
+      <div class="curtain-sheet" id="curtainSheet">
+        <div class="sheet-inner">
+          <div class="sheet-intro scroll-reveal">
+            <div class="sheet-intro-left">
+              <span class="eyebrow mono s-step" style="--s: 0">DUA MODE PENGUJIAN TERPISAH</span>
+              <h2 class="display-md" aria-label="17.560 pemain FIFA 17 dalam 15 atribut performa">
+                <span class="w-mask"><span class="w-in-s" style="--ws: 1">17.560</span></span>
+                <span class="w-mask"><span class="w-in-s" style="--ws: 2">pemain</span></span>
+                <span class="w-mask"><span class="w-in-s" style="--ws: 3">FIFA</span></span>
+                <span class="w-mask"><span class="w-in-s" style="--ws: 4">17</span></span>
+                <br>
+                <span class="w-mask"><span class="w-in-s title-accent-slate" style="--ws: 5">dalam</span></span>
+                <span class="w-mask"><span class="w-in-s title-accent-slate" style="--ws: 6">15</span></span>
+                <span class="w-mask"><span class="w-in-s title-accent-slate" style="--ws: 7">atribut</span></span>
+                <span class="w-mask"><span class="w-in-s title-accent-slate" style="--ws: 8">performa</span></span>
+              </h2>
+            </div>
+
+            <div class="sheet-intro-right s-step" style="--s: 3">
+              <p class="sheet-summary" id="insightSummaryText">
+                Menjalankan pengukuran awal dataset FIFA 17 untuk membandingkan waktu eksekusi dan total operasi dasar kedua algoritma.
+              </p>
+              <div class="live-pulse-strip mono">
+                <span class="pulse-item">Iteratif: <strong id="liveMiniIter">-- ms</strong></span>
+                <span class="pulse-sep">/</span>
+                <span class="pulse-item">Rekursif: <strong id="liveMiniRek">-- ms</strong></span>
+                <span class="pulse-sep">/</span>
+                <span class="pulse-item">Rasio: <strong id="liveMiniRatio">--</strong></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2 Kartu Tombol Besar (PAGE 01 & PAGE 02) -->
+          <div class="mode-cards scroll-reveal">
+            <button class="mode-card s-step" style="--s: 0" id="cardJumpSemua" type="button">
+              <div class="mode-card-inner">
+                <div class="mode-card-top">
+                  <span class="page-badge mono">PAGE 01</span>
+                  <span class="mode-arrow-btn" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+                      <path d="M3.75 9h10.5m0 0L9.75 4.5M14.25 9l-4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </span>
+                </div>
+                <div class="mode-card-body">
+                  <h3>Pemain vs Seluruh Pemain</h3>
+                  <p>Uji variasi <em>input size n</em> hingga 17.560 baris data FIFA 17, amati grafik kurva waktu eksekusi, tabel pengukuran aktual, dan Top 10 pemain dengan gaya bermain paling mirip.</p>
+                </div>
+                <div class="mode-card-foot mono">
+                  <span>&Theta;(n &middot; m&sup2;) &middot; Benchmark &amp; Grafik</span>
+                  <span class="mode-cta-label">Buka halaman</span>
+                </div>
+              </div>
+            </button>
+
+            <button class="mode-card s-step" style="--s: 1" id="cardJumpH2H" type="button">
+              <div class="mode-card-inner">
+                <div class="mode-card-top">
+                  <span class="page-badge mono">PAGE 02</span>
+                  <span class="mode-arrow-btn" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+                      <path d="M3.75 9h10.5m0 0L9.75 4.5M14.25 9l-4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </span>
+                </div>
+                <div class="mode-card-body">
+                  <h3>1 Pemain vs 1 Pemain</h3>
+                  <p>Inspeksi pencocokan <em>Longest Common Subsequence</em> dua pemain secara rinci per atribut, perbandingan tier S&ndash;D, skor persentase kemiripan, dan waktu eksekusi Iteratif vs Rekursif.</p>
+                </div>
+                <div class="mode-card-foot mono">
+                  <span>O(m&sup2;) &middot; Head-to-Head</span>
+                  <span class="mode-cta-label">Buka halaman</span>
+                </div>
+              </div>
+            </button>
+          </div>
+
+          <div class="algo-grid scroll-reveal">
+            <article class="algo-card s-step" style="--s: 0">
+              <div class="algo-tag mono">&Theta;(n &middot; m&sup2;)</div>
+              <h3>LCS Iteratif (Bottom-Up DP)</h3>
+              <p>Mengisi matriks <code>dp</code> berukuran <code>(m+1)&times;(m+1)</code> secara berurutan tanpa overhead <em>call stack</em> rekursi, sehingga waktu eksekusi stabil dan konsisten di semua kondisi data.</p>
+            </article>
+
+            <article class="algo-card s-step" style="--s: 1">
+              <div class="algo-tag mono">&Omega;(n&middot;m) &ndash; O(n&middot;m&sup2;)</div>
+              <h3>LCS Rekursif (Memoization)</h3>
+              <p>Menyimpan hasil submasalah unik pada tabel <code>memo</code> agar tiap sel dievaluasi maksimal satu kali dan tidak melompat ke kompleksitas eksponensial.</p>
+            </article>
           </div>
         </div>
-
-        <div class="form-grid">
-          <div class="field">
-            <label for="cariAcuan">Pemain Acuan</label>
-            <div class="input-stack">
-              <input type="text" id="cariAcuan" placeholder="Cari nama / klub...">
-              <select id="pilihAcuan"></select>
-            </div>
-          </div>
-
-          <div class="field">
-            <label for="pilihMetode">Metode Algoritma</label>
-            <select id="pilihMetode">
-              <option value="keduanya">Iteratif vs Rekursif (Keduanya)</option>
-              <option value="iteratif">LCS Iteratif Saja</option>
-              <option value="rekursif">LCS Rekursif Saja</option>
-            </select>
-          </div>
-
-          <div class="field">
-            <label for="inputDaftarN">Variasi Input Size n (Baris CSV)</label>
-            <input type="text" id="inputDaftarN" class="mono" value="10, 50, 100, 250, 500, 1000">
-          </div>
-
-          <div class="field">
-            <label for="pilihAtribut">Panjang Urutan Atribut (m)</label>
-            <select id="pilihAtribut">
-              <option value="15" selected>15 Atribut Lengkap (Default)</option>
-              <option value="12">12 Atribut</option>
-              <option value="10">10 Atribut</option>
-              <option value="8">8 Atribut</option>
-              <option value="5">5 Atribut</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="control-footer">
-          <div class="preset-group">
-            <span class="preset-label">Preset n:</span>
-            <button class="btn btn-chip" data-preset="10, 50, 100, 250, 500, 1000" type="button">10 &ndash; 1.000</button>
-            <button class="btn btn-chip" data-preset="10, 100, 500, 1000, 2500, 5000" type="button">10 &ndash; 5.000</button>
-            <button class="btn btn-chip" data-preset="10, 500, 1000, 2500, 5000, 10000, 17560" type="button">Skala Penuh</button>
-          </div>
-
-          <button class="btn btn-primary" id="btnJalankan" type="button">Jalankan Pengujian</button>
-        </div>
-      </section>
-
-      <!-- Area Hasil -->
-      <div id="areaHasilBench" style="display:none;">
-        <!-- Kartu KPI -->
-        <div class="kpi-grid reveal" id="kpiGrid"></div>
-
-        <!-- Ringkasan Analisis -->
-        <div class="insight-strip reveal" id="teksRingkasan"></div>
-
-        <!-- Grafik Running Time -->
-        <section class="card reveal">
-          <div class="card-head">
-            <div>
-              <h2 class="card-title">Visualisasi Pertumbuhan Running Time</h2>
-              <p class="card-subtitle" id="subJudulGrafik">Perbandingan kurva waktu eksekusi terhadap penambahan n baris data.</p>
-            </div>
-            <div class="toolbar-inline">
-              <button class="btn btn-chip aktif" id="btnModeWaktu" type="button">Waktu (ms)</button>
-              <button class="btn btn-chip" id="btnModeOps" type="button">Operasi Dasar</button>
-              <button class="btn btn-secondary" id="btnUnduhPNG" type="button">Unduh PNG</button>
-            </div>
-          </div>
-          <div class="chart-wrap">
-            <canvas id="kanvasGrafik"></canvas>
-          </div>
-        </section>
-
-        <!-- Tabel Perbandingan -->
-        <section class="card reveal">
-          <div class="card-head">
-            <div>
-              <h2 class="card-title">Tabel Perbandingan Eksekusi</h2>
-              <p class="card-subtitle">Data pengukuran aktual pada setiap variasi input size n.</p>
-            </div>
-            <button class="btn btn-secondary" id="btnUnduhCSV" type="button">Ekspor CSV</button>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead id="headTabelBench"></thead>
-              <tbody id="bodyTabelBench"></tbody>
-            </table>
-          </div>
-        </section>
-
-        <!-- Studi Kasus FIFA: Top 10 Pemain Paling Mirip -->
-        <section class="card reveal">
-          <div class="card-head">
-            <div>
-              <h2 class="card-title" id="judulTopMirip">Pemain dengan Gaya Permainan Paling Mirip</h2>
-              <p class="card-subtitle" id="subTopMirip">Hasil perhitungan skor kemiripan LCS dari potongan data baris terbesar yang diuji.</p>
-            </div>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>Pemain</th>
-                  <th>Posisi</th>
-                  <th>Klub</th>
-                  <th class="num-col">OVR</th>
-                  <th class="num-col">LCS</th>
-                  <th class="num-col">Kemiripan</th>
-                  <th>Subsequence Cocok</th>
-                </tr>
-              </thead>
-              <tbody id="bodyTopMirip"></tbody>
-            </table>
-          </div>
-        </section>
       </div>
     </section>
 
-    <!-- ==================== VIEW 2: BANDINGKAN 2 PEMAIN ==================== -->
-    <section class="view" id="view-bandingkan">
-      <div class="page-header">
-        <div>
-          <h1>Inspeksi LCS Antar 2 Pemain</h1>
-          <p>Lihat rincian pencocokan <em>Longest Common Subsequence</em> dari profil atribut dua pemain FIFA secara langsung beserta waktu eksekusinya.</p>
+    <!-- ==================== PAGE 2: 1 VS SEMUA PEMAIN ==================== -->
+    <section class="page" id="page-semua" aria-label="Pemain vs Seluruh Pemain">
+      <div class="page-container">
+        <div class="page-header">
+          <div class="breadcrumb mono p-step" style="--p: 0">
+            <button class="crumb-btn" data-page="beranda" type="button">Beranda</button>
+            <span class="crumb-sep">/</span>
+            <span>Pemain vs Seluruh Pemain</span>
+          </div>
+
+          <h1 class="page-title" aria-label="Benchmark dan skala dataset">
+            <span class="w-mask"><span class="w-in-p" style="--wp: 1">Benchmark</span></span>
+            <span class="w-mask"><span class="w-in-p" style="--wp: 2">&amp;</span></span>
+            <span class="w-mask"><span class="w-in-p title-accent-slate" style="--wp: 3">skala</span></span>
+            <span class="w-mask"><span class="w-in-p title-accent-slate" style="--wp: 4">dataset</span></span>
+          </h1>
+
+          <p class="page-desc p-step" style="--p: 2">
+            Bandingkan satu pemain acuan terhadap variasi <em>n</em> baris data FIFA 17 untuk mengamati pertumbuhan <em>running time</em> dan operasi dasar secara aktual.
+          </p>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <div class="complexity-tag mono">Kompleksitas LCS: O(n · m)</div>
-          <div class="complexity-tag mono">Tier: S(&ge;85) A(75-84) B(65-74) C(50-64) D(&lt;50)</div>
+
+        <!-- Panel Konfigurasi -->
+        <div class="control-dock p-step" style="--p: 3">
+          <div class="dock-grid">
+            <div class="field">
+              <label for="cariAcuan">Pemain Acuan</label>
+              <input type="text" id="cariAcuan" class="input-clean" placeholder="Cari nama, klub, atau posisi...">
+              <select id="pilihAcuan" class="select-clean"></select>
+            </div>
+
+            <div class="field">
+              <label for="pilihMetode">Metode Algoritma</label>
+              <select id="pilihMetode" class="select-clean">
+                <option value="keduanya">Iteratif vs Rekursif (Keduanya)</option>
+                <option value="iteratif">LCS Iteratif Saja</option>
+                <option value="rekursif">LCS Rekursif Saja</option>
+              </select>
+
+              <label for="pilihAtribut" style="margin-top: 6px;">Panjang Urutan Atribut (m)</label>
+              <select id="pilihAtribut" class="select-clean">
+                <option value="15" selected>15 Atribut Lengkap (Default)</option>
+                <option value="12">12 Atribut</option>
+                <option value="10">10 Atribut</option>
+                <option value="8">8 Atribut</option>
+                <option value="5">5 Atribut</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <div class="label-row">
+                <label for="inputDaftarN">Variasi Input Size n (Baris CSV)</label>
+                <div class="chip-row">
+                  <button class="chip-btn" data-preset="10, 50, 100, 250, 500, 1000" type="button">1K</button>
+                  <button class="chip-btn" data-preset="10, 100, 500, 1000, 2500, 5000" type="button">5K</button>
+                  <button class="chip-btn" data-preset="10, 500, 1000, 2500, 5000, 10000, 17560" type="button">17.5K</button>
+                </div>
+              </div>
+              <input type="text" id="inputDaftarN" class="input-clean mono" value="10, 50, 100, 250, 500, 1000">
+              <button class="btn-dark btn-full" id="btnJalankan" type="button">
+                <span class="btn-label">Jalankan Pengujian</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hasil Benchmark -->
+        <div id="areaHasilBench" style="display:none;">
+          <!-- Semua 4 Kartu KPI Hitam Solid -->
+          <div class="kpi-grid p-step" style="--p: 4" id="kpiGrid"></div>
+
+          <div class="panel-card p-step" style="--p: 5">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Kurva Pertumbuhan Running Time</h2>
+                <p class="panel-sub">Perbandingan tren eksekusi LCS Iteratif vs Rekursif terhadap kenaikan jumlah data <em>n</em>.</p>
+              </div>
+              <div class="toolbar">
+                <div class="seg-group">
+                  <button class="seg-btn aktif" id="btnModeWaktu" type="button">Waktu (ms)</button>
+                  <button class="seg-btn" id="btnModeOps" type="button">Operasi Dasar</button>
+                </div>
+                <div class="seg-group">
+                  <button class="seg-btn aktif" id="btnTipeGaris" type="button">Garis</button>
+                  <button class="seg-btn" id="btnTipeBatang" type="button">Batang</button>
+                </div>
+                <button class="btn-outline" id="btnUnduhPNG" type="button">Unduh PNG</button>
+              </div>
+            </div>
+            <div class="chart-box">
+              <canvas id="kanvasGrafik"></canvas>
+            </div>
+          </div>
+
+          <div class="panel-card scroll-card">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Tabel Pengukuran Aktual</h2>
+                <p class="panel-sub mono" id="benchTableMeta"></p>
+              </div>
+              <button class="btn-outline" id="btnUnduhCSV" type="button">Ekspor CSV</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead id="headTabelBench"></thead>
+                <tbody id="bodyTabelBench"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel-card scroll-card">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title" id="judulTopMirip">Top 10 Pemain Paling Mirip</h2>
+                <p class="panel-sub" id="subTopMirip">Hasil perhitungan kemiripan pola subsequence LCS pada data terbesar yang diuji.</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="col-idx">#</th>
+                    <th>Pemain</th>
+                    <th>Posisi</th>
+                    <th>Klub</th>
+                    <th class="num-col">OVR</th>
+                    <th class="num-col">LCS</th>
+                    <th class="num-col">Kemiripan</th>
+                    <th>Subsequence Cocok</th>
+                  </tr>
+                </thead>
+                <tbody id="bodyTopMirip"></tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </div>
+    </section>
 
-      <section class="card">
-        <div class="card-head">
-          <div>
-            <h2 class="card-title">Pilih Dua Pemain</h2>
-            <p class="card-subtitle">Cari berdasarkan nama, klub, atau posisi pemain pada dataset FIFA 17.</p>
+    <!-- ==================== PAGE 3: 1 VS 1 PEMAIN ==================== -->
+    <section class="page" id="page-h2h" aria-label="1 Pemain vs 1 Pemain">
+      <div class="page-container">
+        <div class="page-header">
+          <div class="breadcrumb mono p-step" style="--p: 0">
+            <button class="crumb-btn" data-page="beranda" type="button">Beranda</button>
+            <span class="crumb-sep">/</span>
+            <span>1 Pemain vs 1 Pemain</span>
           </div>
+
+          <h1 class="page-title" aria-label="Inspeksi LCS head-to-head">
+            <span class="w-mask"><span class="w-in-p" style="--wp: 1">Inspeksi</span></span>
+            <span class="w-mask"><span class="w-in-p" style="--wp: 2">LCS</span></span>
+            <span class="w-mask"><span class="w-in-p title-accent-slate" style="--wp: 3">head-to-head</span></span>
+          </h1>
+
+          <p class="page-desc p-step" style="--p: 2">
+            Telusuri kecocokan urutan tier performa dua pemain secara rinci per atribut, beserta perbandingan waktu eksekusi Iteratif dan Rekursif.
+          </p>
         </div>
 
-        <div class="form-grid-3">
-          <div class="field">
-            <label for="cariP1">Pemain 1</label>
-            <div class="input-stack">
-              <input type="text" id="cariP1" placeholder="Contoh: Messi, Modric...">
-              <select id="pilihP1"></select>
+        <!-- Panel Konfigurasi 1 vs 1 -->
+        <div class="control-dock p-step" style="--p: 3">
+          <div class="dock-grid-h2h">
+            <div class="field">
+              <label for="cariP1">Pemain 1 (Sequence A)</label>
+              <input type="text" id="cariP1" class="input-clean" placeholder="Contoh: Messi, Modric...">
+              <select id="pilihP1" class="select-clean"></select>
+            </div>
+
+            <div class="swap-col">
+              <button class="btn-swap-round" id="btnSwapPemain" type="button" title="Tukar Pemain 1 & 2" aria-label="Tukar Pemain">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <path d="M3 5.5h10m0 0L10.5 3M13 5.5L10.5 8M13 10.5H3m0 0L5.5 8M3 10.5L5.5 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </div>
+
+            <div class="field">
+              <label for="cariP2">Pemain 2 (Sequence B)</label>
+              <input type="text" id="cariP2" class="input-clean" placeholder="Contoh: Ronaldo, Neymar...">
+              <select id="pilihP2" class="select-clean"></select>
+            </div>
+
+            <div class="field">
+              <label for="pilihAtributH2H">Atribut (m)</label>
+              <select id="pilihAtributH2H" class="select-clean">
+                <option value="15" selected>15 Atribut</option>
+                <option value="12">12 Atribut</option>
+                <option value="10">10 Atribut</option>
+                <option value="8">8 Atribut</option>
+                <option value="5">5 Atribut</option>
+              </select>
+              <button class="btn-dark btn-full" id="btnBandingkan" type="button">
+                <span class="btn-label">Hitung Kemiripan</span>
+              </button>
+            </div>
+          </div>
+          <div class="dock-status mono" id="statusH2H">Pilih dua pemain untuk melihat rincian pencocokan LCS.</div>
+        </div>
+
+        <!-- Hasil 1 vs 1 -->
+        <div id="areaHasilH2H" style="display:none;">
+          <!-- Banner Perbandingan Hitam Solid -->
+          <div class="vs-banner p-step" style="--p: 4" id="vsBanner">
+            <div class="vs-side vs-left">
+              <span class="vs-seq mono">SEQUENCE A</span>
+              <div class="vs-name" id="vsName1">-</div>
+              <div class="vs-meta mono" id="vsMeta1">-</div>
+            </div>
+
+            <div class="vs-center">
+              <div class="vs-percent mono" id="vsPercent">0.0%</div>
+              <div class="vs-track">
+                <div class="vs-bar-fill" id="vsBarFill"></div>
+              </div>
+              <div class="vs-cat mono" id="vsKategori">-</div>
+            </div>
+
+            <div class="vs-side vs-right">
+              <span class="vs-seq mono">SEQUENCE B</span>
+              <div class="vs-name" id="vsName2">-</div>
+              <div class="vs-meta mono" id="vsMeta2">-</div>
             </div>
           </div>
 
-          <div class="field">
-            <label for="cariP2">Pemain 2</label>
-            <div class="input-stack">
-              <input type="text" id="cariP2" placeholder="Contoh: Ronaldo, Neymar...">
-              <select id="pilihP2"></select>
+          <!-- Semua 4 Kartu KPI Hitam Solid -->
+          <div class="kpi-grid p-step" style="--p: 5" id="kpiH2H"></div>
+
+          <div class="panel-card scroll-card">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Rincian Pencocokan Subsequence LCS</h2>
+                <p class="panel-sub">Baris dengan highlight lime menandakan atribut yang cocok langsung dalam urutan LCS terpanjang.</p>
+              </div>
+              <div id="polaCocokH2H" class="tier-list"></div>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Atribut Performa</th>
+                    <th class="num-col" id="kolomNamaP1">Pemain 1</th>
+                    <th>Tier 1</th>
+                    <th class="num-col" id="kolomNamaP2">Pemain 2</th>
+                    <th>Tier 2</th>
+                    <th>Status LCS</th>
+                  </tr>
+                </thead>
+                <tbody id="bodyTabelH2H"></tbody>
+              </table>
             </div>
           </div>
-
-          <div class="field">
-            <label for="pilihAtributH2H">Jumlah Atribut (m)</label>
-            <select id="pilihAtributH2H">
-              <option value="15" selected>15 Atribut</option>
-              <option value="12">12 Atribut</option>
-              <option value="10">10 Atribut</option>
-              <option value="8">8 Atribut</option>
-              <option value="5">5 Atribut</option>
-            </select>
-          </div>
         </div>
-
-        <div class="control-footer">
-          <span class="preset-label" id="statusH2H">Siap membandingkan dua pemain.</span>
-          <button class="btn btn-primary" id="btnBandingkan" type="button">Hitung Kemiripan LCS</button>
-        </div>
-      </section>
-
-      <div id="areaHasilH2H" style="display:none;">
-        <div class="kpi-grid reveal" id="kpiH2H"></div>
-
-        <section class="card reveal">
-          <div class="card-head">
-            <div>
-              <h2 class="card-title">Pola Subsequence LCS Terpanjang</h2>
-              <p class="card-subtitle">Baris yang disorot menandakan atribut yang membentuk Longest Common Subsequence.</p>
-            </div>
-            <div id="polaCocokH2H" class="tier-list"></div>
-          </div>
-
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Atribut Performa</th>
-                  <th class="num-col" id="kolomNamaP1">Pemain 1</th>
-                  <th>Tier 1</th>
-                  <th class="num-col" id="kolomNamaP2">Pemain 2</th>
-                  <th>Tier 2</th>
-                  <th>Status LCS</th>
-                </tr>
-              </thead>
-              <tbody id="bodyTabelH2H"></tbody>
-            </table>
-          </div>
-        </section>
       </div>
     </section>
   </main>
 
-  <footer class="footer">
-    <div class="footer-inner">
-      <span>Tugas Besar Analisis Kompleksitas Algoritma &mdash; Implementasi LCS (Chart.js)</span>
-      <span class="mono">GitHub Pages</span>
-    </div>
-  </footer>
+  <!-- ==================== FOOTER (Tanpa Logo, Hitam Solid) ==================== -->
+  <div class="footer-wrap">
+    <footer class="footer-card">
+      <div class="footer-left">
+        <p class="footer-desc">
+          Implementasi &amp; Analisis Kompleksitas <em>Longest Common Subsequence</em> (Iteratif vs Rekursif) pada Dataset FIFA 17.
+        </p>
+      </div>
+
+      <div class="footer-right mono">
+        <span>Skala Tier: S(&ge;85) &middot; A(75&ndash;84) &middot; B(65&ndash;74) &middot; C(50&ndash;64) &middot; D(&lt;50)</span>
+        <span>Backend Go &middot; Chart.js &middot; GitHub Pages Ready</span>
+      </div>
+    </footer>
+  </div>
 
   <script>
     const FILE_DATASET = 'FIFA17_official_data.csv';
@@ -277,17 +460,51 @@
       'ShotPower', 'Stamina', 'Strength', 'Vision', 'GKDiving'
     ];
 
+    let modeBackend = 'csv';
     let dataPemain = [];
+    let totalPemain = 0;
     let dataBenchTerakhir = null;
+    let sudahAutoH2H = false;
     let modeGrafik = 'waktu';
+    let tipeGrafik = 'line';
     let grafikInstance = null;
+    let halamanAktif = 'beranda';
+    let switchToken = 0;
+
     const progressBar = document.getElementById('progressBar');
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     function setLoading(aktif) {
       progressBar.classList.toggle('aktif', aktif);
     }
 
-    // ==================== PARSER CSV ====================
+    function escHTML(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function animasiAngka(el, target, formatFn) {
+      if (!el) return;
+      if (prefersReducedMotion || !isFinite(target)) {
+        el.textContent = formatFn(target);
+        return;
+      }
+      const durasi = 620;
+      const mulai = performance.now();
+      function frame(now) {
+        const p = Math.min((now - mulai) / durasi, 1);
+        const eased = 1 - Math.pow(1 - p, 3);
+        el.textContent = formatFn(target * eased);
+        if (p < 1) requestAnimationFrame(frame);
+        else el.textContent = formatFn(target);
+      }
+      requestAnimationFrame(frame);
+    }
+
+    // ==================== PARSER CSV (Fallback GitHub Pages) ====================
     function parseCSVLine(line) {
       const result = [];
       let cur = '';
@@ -327,9 +544,7 @@
       let str = s.trim();
       const awal = str.indexOf('>');
       const akhir = str.lastIndexOf('<');
-      if (awal !== -1 && akhir > awal) {
-        str = str.slice(awal + 1, akhir).trim();
-      }
+      if (awal !== -1 && akhir > awal) str = str.slice(awal + 1, akhir).trim();
       return str || '-';
     }
 
@@ -342,83 +557,65 @@
     }
 
     async function muatDatasetCSV() {
-      setLoading(true);
-      try {
-        const res = await fetch('./' + FILE_DATASET);
-        if (!res.ok) throw new Error('Gagal mengunduh CSV');
-        const text = await res.text();
-        const lines = text.split(/\r?\n/);
-        if (lines.length < 2) throw new Error('CSV kosong');
+      const res = await fetch('./' + FILE_DATASET);
+      if (!res.ok) throw new Error('Gagal mengunduh CSV');
+      const text = await res.text();
+      const lines = text.split(/\r?\n/);
+      if (lines.length < 2) throw new Error('CSV kosong');
 
-        const headers = parseCSVLine(lines[0]);
-        const petaKolom = {};
-        headers.forEach((h, idx) => {
-          petaKolom[normalisasiHeader(h)] = idx;
-        });
+      const headers = parseCSVLine(lines[0]);
+      const petaKolom = {};
+      headers.forEach((h, idx) => { petaKolom[normalisasiHeader(h)] = idx; });
 
-        const cariKolom = (...kandidat) => {
-          for (const k of kandidat) {
-            const norm = normalisasiHeader(k);
-            if (petaKolom[norm] !== undefined) return petaKolom[norm];
-          }
-          return -1;
-        };
+      const cariKolom = (...kandidat) => {
+        for (const k of kandidat) {
+          const norm = normalisasiHeader(k);
+          if (petaKolom[norm] !== undefined) return petaKolom[norm];
+        }
+        return -1;
+      };
 
-        const colNama = cariKolom('Name');
-        const colKlub = cariKolom('Club');
-        const colOverall = cariKolom('Overall');
-        const colPosisi = cariKolom('Best Position', 'Position');
-        const colAtribut = DAFTAR_ATRIBUT.map((atr) => cariKolom(atr));
+      const colNama = cariKolom('Name');
+      const colKlub = cariKolom('Club');
+      const colOverall = cariKolom('Overall');
+      const colPosisi = cariKolom('Best Position', 'Position');
+      const colAtribut = DAFTAR_ATRIBUT.map((atr) => cariKolom(atr));
 
-        const hasil = [];
-        for (let r = 1; r < lines.length; r++) {
-          const raw = lines[r];
-          if (!raw || !raw.trim()) continue;
-          const row = parseCSVLine(raw);
-          if (colNama < 0 || colNama >= row.length) continue;
+      const hasil = [];
+      for (let r = 1; r < lines.length; r++) {
+        const raw = lines[r];
+        if (!raw || !raw.trim()) continue;
+        const row = parseCSVLine(raw);
+        if (colNama < 0 || colNama >= row.length) continue;
 
-          const nama = row[colNama].trim();
-          if (!nama) continue;
+        const nama = row[colNama].trim();
+        if (!nama) continue;
 
-          const klub = (colKlub >= 0 && colKlub < row.length && row[colKlub].trim()) ? row[colKlub].trim() : '-';
-          const posisi = (colPosisi >= 0 && colPosisi < row.length) ? bersihkanPosisi(row[colPosisi]) : '-';
-          const overall = (colOverall >= 0 && colOverall < row.length) ? parseAngka(row[colOverall]) : 0;
+        const klub = (colKlub >= 0 && colKlub < row.length && row[colKlub].trim()) ? row[colKlub].trim() : '-';
+        const posisi = (colPosisi >= 0 && colPosisi < row.length) ? bersihkanPosisi(row[colPosisi]) : '-';
+        const overall = (colOverall >= 0 && colOverall < row.length) ? parseAngka(row[colOverall]) : 0;
 
-          const statAsli = new Array(DAFTAR_ATRIBUT.length);
-          const urutanTier = new Array(DAFTAR_ATRIBUT.length);
-          for (let i = 0; i < colAtribut.length; i++) {
-            const cIdx = colAtribut[i];
-            const val = (cIdx >= 0 && cIdx < row.length) ? parseAngka(row[cIdx]) : 0;
-            statAsli[i] = val;
-            urutanTier[i] = konversiTier(val);
-          }
-
-          hasil.push({
-            indeks: hasil.length,
-            nama,
-            posisi,
-            klub,
-            overall,
-            statAsli,
-            urutanTier,
-            searchKey: (nama + ' ' + klub + ' ' + posisi).toLowerCase()
-          });
+        const statAsli = new Array(DAFTAR_ATRIBUT.length);
+        const urutanTier = new Array(DAFTAR_ATRIBUT.length);
+        for (let i = 0; i < colAtribut.length; i++) {
+          const cIdx = colAtribut[i];
+          const val = (cIdx >= 0 && cIdx < row.length) ? parseAngka(row[cIdx]) : 0;
+          statAsli[i] = val;
+          urutanTier[i] = konversiTier(val);
         }
 
-        dataPemain = hasil;
-        document.getElementById('infoDataset').textContent =
-          FILE_DATASET + ' · ' + dataPemain.length.toLocaleString('id-ID') + ' baris';
-        return true;
-      } catch (err) {
-        document.getElementById('infoDataset').textContent = 'Gagal memuat file CSV';
-        console.error(err);
-        return false;
-      } finally {
-        setLoading(false);
+        hasil.push({
+          indeks: hasil.length,
+          nama, posisi, klub, overall, statAsli, urutanTier,
+          searchKey: (nama + ' ' + klub + ' ' + posisi).toLowerCase()
+        });
       }
+
+      dataPemain = hasil;
+      totalPemain = hasil.length;
     }
 
-    // ==================== SORTING MANUAL ====================
+    // ==================== SORTING & ALGORITMA LCS (Mode CSV) ====================
     function insertionSortInt(arr) {
       for (let i = 1; i < arr.length; i++) {
         const key = arr[i];
@@ -452,7 +649,6 @@
       }
     }
 
-    // ==================== ALGORITMA LCS ====================
     function lcsIteratif(a, b, m) {
       const cols = m + 1;
       const dp = new Int32Array(cols * cols);
@@ -479,7 +675,6 @@
       const cols = m + 1;
       const memo = new Int32Array(cols * cols).fill(-1);
       let ops = 0;
-
       function solve(i, j) {
         if (i === 0 || j === 0) return 0;
         const idx = i * cols + j;
@@ -496,9 +691,7 @@
         memo[idx] = res;
         return res;
       }
-
-      const panjang = solve(m, m);
-      return { panjang, ops };
+      return { panjang: solve(m, m), ops };
     }
 
     function lcsBacktrack(a, b, m) {
@@ -517,47 +710,208 @@
           }
         }
       }
-
-      const pola = [];
-      const idx1 = [];
-      const idx2 = [];
+      const pola = [], idx1 = [], idx2 = [];
       let i = m, j = m;
       while (i > 0 && j > 0) {
         if (a[i - 1] === b[j - 1]) {
-          pola.push(a[i - 1]);
-          idx1.push(i - 1);
-          idx2.push(j - 1);
-          i--;
-          j--;
-        } else if (dp[(i - 1) * cols + j] >= dp[i * cols + (j - 1)]) {
-          i--;
-        } else {
-          j--;
-        }
+          pola.push(a[i - 1]); idx1.push(i - 1); idx2.push(j - 1);
+          i--; j--;
+        } else if (dp[(i - 1) * cols + j] >= dp[i * cols + (j - 1)]) i--;
+        else j--;
       }
-
-      pola.reverse();
-      idx1.reverse();
-      idx2.reverse();
+      pola.reverse(); idx1.reverse(); idx2.reverse();
       return { panjang: dp[m * cols + m], pola, idx1, idx2 };
     }
 
-    // ==================== UI & NAVIGASI ====================
-    document.querySelectorAll('.nav-tab').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const target = btn.dataset.view;
-        document.querySelectorAll('.nav-tab').forEach((b) => b.classList.toggle('aktif', b === btn));
-        document.querySelectorAll('.view').forEach((v) => v.classList.toggle('aktif', v.id === 'view-' + target));
-        if (target === 'benchmark' && dataBenchTerakhir) {
-          renderGrafik(dataBenchTerakhir, modeGrafik);
+    function kategoriKemiripan(persen) {
+      if (persen >= 80) return 'Sangat Mirip';
+      if (persen >= 60) return 'Cukup Mirip';
+      if (persen >= 40) return 'Kemiripan Sedang';
+      return 'Gaya Berbeda';
+    }
+
+    // ==================== NAVIGASI MULTI-PAGE SMOOTH (EXIT + ENTER) ====================
+    function pindahkanIndikator(btn) {
+      const ind = document.getElementById('navIndicator');
+      if (!btn || !ind) return;
+      ind.style.width = btn.offsetWidth + 'px';
+      ind.style.transform = `translate3d(${btn.offsetLeft - 4}px, 0, 0)`;
+    }
+
+    function triggerMasukPage(pageEl) {
+      pageEl.classList.remove('play-enter', 'is-leaving');
+      void pageEl.offsetWidth;
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          pageEl.classList.add('play-enter');
+        });
+      });
+    }
+
+    function switchPage(target) {
+      if (!target || target === halamanAktif) return;
+
+      const token = ++switchToken;
+      const oldEl = document.getElementById('page-' + halamanAktif);
+      const nextEl = document.getElementById('page-' + target);
+      if (!nextEl) return;
+
+      // Update indikator navbar langsung agar terasa responsif
+      const tabs = document.querySelectorAll('.nav-tab');
+      let tabAktif = null;
+      tabs.forEach((t) => {
+        const aktif = t.dataset.page === target;
+        t.classList.toggle('aktif', aktif);
+        if (aktif) tabAktif = t;
+      });
+      if (tabAktif) pindahkanIndikator(tabAktif);
+
+      const durasiKeluar = prefersReducedMotion ? 0 : 240;
+      if (oldEl) {
+        oldEl.classList.add('is-leaving');
+      }
+
+      setTimeout(() => {
+        if (token !== switchToken) return;
+
+        halamanAktif = target;
+        document.querySelectorAll('.page').forEach((p) => {
+          p.classList.remove('is-active', 'play-enter', 'is-leaving');
+        });
+
+        nextEl.classList.add('is-active');
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        document.getElementById('navbar').classList.remove('scrolled');
+
+        if (target === 'beranda') {
+          resetHeroVanish();
+        } else if (target === 'semua' && dataBenchTerakhir) {
+          setTimeout(() => renderGrafik(dataBenchTerakhir), 90);
+        } else if (target === 'h2h' && !sudahAutoH2H && document.getElementById('pilihP1').value !== '') {
+          sudahAutoH2H = true;
+          jalankanBandingkan();
         }
+
+        aturScrollReveal();
+        triggerMasukPage(nextEl);
+      }, durasiKeluar);
+    }
+
+    document.querySelectorAll('[data-page]').forEach((btn) => {
+      btn.addEventListener('click', () => switchPage(btn.dataset.page));
+    });
+    document.getElementById('cardJumpSemua').addEventListener('click', () => switchPage('semua'));
+    document.getElementById('cardJumpH2H').addEventListener('click', () => switchPage('h2h'));
+
+    window.addEventListener('resize', () => {
+      const activeTab = document.querySelector('.nav-tab.aktif');
+      if (activeTab) pindahkanIndikator(activeTab);
+    });
+
+    // ==================== HERO SCROLL-TO-VANISH (Video 1) ====================
+    let tickingScroll = false;
+
+    function resetHeroVanish() {
+      const stage = document.getElementById('heroStage');
+      const cue = document.getElementById('scrollCue');
+      if (stage) {
+        stage.style.transform = 'translate3d(0, 0, 0) scale(1)';
+        stage.style.opacity = '1';
+        stage.style.filter = 'blur(0px)';
+        stage.style.pointerEvents = 'auto';
+      }
+      if (cue) cue.style.opacity = '1';
+    }
+
+    function updateHeroVanish() {
+      tickingScroll = false;
+      const scrolledGlobal = window.scrollY;
+      document.getElementById('navbar').classList.toggle('scrolled', scrolledGlobal > 18);
+
+      if (halamanAktif !== 'beranda' || prefersReducedMotion) return;
+
+      const wrapper = document.getElementById('heroPinWrapper');
+      const stage = document.getElementById('heroStage');
+      const cue = document.getElementById('scrollCue');
+      if (!wrapper || !stage) return;
+
+      const rect = wrapper.getBoundingClientRect();
+      const stickyTop = 78;
+      const dist = Math.max(0, stickyTop - rect.top);
+      const total = Math.max(wrapper.offsetHeight * 0.62, 1);
+      const p = Math.min(1, dist / total);
+
+      // Kurva ease-out lembut agar hero menghilang total & bersih saat di-scroll ke bawah
+      const eased = 1 - Math.pow(1 - p, 2);
+      const scale = 1 - eased * 0.09;
+      const ty = -eased * 64;
+      const opacity = Math.max(0, 1 - Math.pow(p, 1.15) * 1.12);
+      const blur = eased * 6;
+
+      stage.style.transform = `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+      stage.style.opacity = opacity.toFixed(3);
+      stage.style.filter = `blur(${blur.toFixed(2)}px)`;
+      stage.style.pointerEvents = opacity < 0.08 ? 'none' : 'auto';
+
+      if (cue) cue.style.opacity = Math.max(0, 1 - p * 4.5).toFixed(3);
+    }
+
+    window.addEventListener('scroll', () => {
+      if (!tickingScroll) {
+        tickingScroll = true;
+        requestAnimationFrame(updateHeroVanish);
+      }
+    }, { passive: true });
+
+    let scrollObserver = null;
+    function aturScrollReveal() {
+      const activePage = document.getElementById('page-' + halamanAktif);
+      if (!activePage) return;
+
+      const blocks = activePage.querySelectorAll('.scroll-reveal, .scroll-card');
+      if (scrollObserver) scrollObserver.disconnect();
+
+      if (prefersReducedMotion || !('IntersectionObserver' in window)) {
+        blocks.forEach((b) => b.classList.add('in-view'));
+        return;
+      }
+
+      blocks.forEach((b) => b.classList.remove('in-view'));
+      scrollObserver = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('in-view');
+            scrollObserver.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.1, rootMargin: '0px 0px -36px 0px' });
+
+      blocks.forEach((b) => scrollObserver.observe(b));
+    }
+
+    // ==================== PRESETS, SWAP & SEARCH ====================
+    document.querySelectorAll('[data-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const input = document.getElementById('inputDaftarN');
+        input.value = btn.dataset.preset;
+        input.classList.remove('flash-input');
+        void input.offsetWidth;
+        input.classList.add('flash-input');
       });
     });
 
-    document.querySelectorAll('[data-preset]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        document.getElementById('inputDaftarN').value = btn.dataset.preset;
-      });
+    document.getElementById('btnSwapPemain').addEventListener('click', (e) => {
+      e.currentTarget.classList.toggle('spun');
+      const c1 = document.getElementById('cariP1');
+      const c2 = document.getElementById('cariP2');
+      const s1 = document.getElementById('pilihP1');
+      const s2 = document.getElementById('pilihP2');
+
+      const tq = c1.value; c1.value = c2.value; c2.value = tq;
+      const th = s1.innerHTML; s1.innerHTML = s2.innerHTML; s2.innerHTML = th;
+      const tv = s1.value; s1.value = s2.value; s2.value = tv;
+
+      jalankanBandingkan();
     });
 
     function debounce(fn, delay) {
@@ -568,20 +922,26 @@
       };
     }
 
-    function muatPemain(selectId, query, defaultIdx) {
-      const q = (query || '').trim().toLowerCase();
+    async function muatPemain(selectId, query, defaultIdx) {
+      const q = (query || '').trim();
       const sel = document.getElementById(selectId);
-      sel.innerHTML = '';
 
-      const daftar = [];
-      for (let i = 0; i < dataPemain.length; i++) {
-        if (!q || dataPemain[i].searchKey.includes(q)) {
-          daftar.push(dataPemain[i]);
-          if (daftar.length >= 40) break;
+      let daftar = [];
+      if (modeBackend === 'go') {
+        const res = await fetch('/api/pemain?limit=40&q=' + encodeURIComponent(q));
+        if (res.ok) daftar = await res.json();
+      } else {
+        const ql = q.toLowerCase();
+        for (let i = 0; i < dataPemain.length; i++) {
+          if (!ql || dataPemain[i].searchKey.includes(ql)) {
+            daftar.push(dataPemain[i]);
+            if (daftar.length >= 40) break;
+          }
         }
       }
 
-      if (daftar.length === 0) {
+      sel.innerHTML = '';
+      if (!daftar || daftar.length === 0) {
         const opt = document.createElement('option');
         opt.value = '';
         opt.textContent = 'Pemain tidak ditemukan';
@@ -601,35 +961,23 @@
       }
     }
 
-    document.getElementById('cariAcuan').addEventListener('input', debounce((e) => {
-      muatPemain('pilihAcuan', e.target.value, 0);
-    }, 150));
+    document.getElementById('cariAcuan').addEventListener('input', debounce((e) => muatPemain('pilihAcuan', e.target.value, 0), 160));
+    document.getElementById('cariP1').addEventListener('input', debounce((e) => muatPemain('pilihP1', e.target.value, 0), 160));
+    document.getElementById('cariP2').addEventListener('input', debounce((e) => muatPemain('pilihP2', e.target.value, 0), 160));
 
-    document.getElementById('cariP1').addEventListener('input', debounce((e) => {
-      muatPemain('pilihP1', e.target.value, 0);
-    }, 150));
+    // ==================== BENCHMARK (1 VS SEMUA) ====================
+    document.getElementById('btnJalankan').addEventListener('click', () => jalankanBenchmark(true));
 
-    document.getElementById('cariP2').addEventListener('input', debounce((e) => {
-      muatPemain('pilihP2', e.target.value, 0);
-    }, 150));
-
-    // ==================== BENCHMARK MULTI INPUT SIZE ====================
-    document.getElementById('btnJalankan').addEventListener('click', jalankanBenchmark);
-
-    function jalankanBenchmark() {
-      if (dataPemain.length === 0) {
-        alert('Dataset CSV belum selesai dimuat.');
-        return;
-      }
-
+    async function jalankanBenchmark(scrollKeHasil = false) {
       const indeksAcuan = parseInt(document.getElementById('pilihAcuan').value, 10);
       const metode = document.getElementById('pilihMetode').value;
       const m = parseInt(document.getElementById('pilihAtribut').value, 10);
+      const maxBaris = totalPemain || 17560;
       const rawN = document.getElementById('inputDaftarN').value
         .split(',')
         .map((s) => parseInt(s.trim(), 10))
         .filter((v) => !isNaN(v) && v >= 1)
-        .map((v) => Math.min(v, dataPemain.length));
+        .map((v) => Math.min(v, maxBaris));
 
       if (isNaN(indeksAcuan)) {
         alert('Pilih pemain acuan terlebih dahulu.');
@@ -642,265 +990,284 @@
 
       const btn = document.getElementById('btnJalankan');
       btn.disabled = true;
-      btn.textContent = 'Memproses...';
+      btn.querySelector('.btn-label').textContent = 'Memproses...';
       setLoading(true);
 
-      setTimeout(() => {
-        try {
-          insertionSortInt(rawN);
-          const unikN = [];
-          for (const n of rawN) {
-            if (unikN.length === 0 || unikN[unikN.length - 1] !== n) unikN.push(n);
-          }
-
-          const acuan = dataPemain[indeksAcuan];
-          const seqAcuan = acuan.urutanTier;
-          const jalankanIter = metode === 'keduanya' || metode === 'iteratif';
-          const jalankanRek = metode === 'keduanya' || metode === 'rekursif';
-
-          const hasil = [];
-          for (const n of unikN) {
-            const item = {
-              ukuranN: n,
-              iterAktif: jalankanIter,
-              iterMs: 0,
-              iterMikro: 0,
-              iterOps: 0,
-              rekAktif: jalankanRek,
-              rekMs: 0,
-              rekMikro: 0,
-              rekOps: 0,
-              rasioRek: 0,
-              lebihCepat: ''
-            };
-
-            if (jalankanIter) {
-              const t0 = performance.now();
-              let totalOps = 0;
-              for (let i = 0; i < n; i++) {
-                totalOps += lcsIteratif(seqAcuan, dataPemain[i].urutanTier, m).ops;
-              }
-              const dtMs = performance.now() - t0;
-              item.iterMs = dtMs;
-              item.iterMikro = dtMs * 1000;
-              item.iterOps = totalOps;
-            }
-
-            if (jalankanRek) {
-              const t0 = performance.now();
-              let totalOps = 0;
-              for (let i = 0; i < n; i++) {
-                totalOps += lcsRekursif(seqAcuan, dataPemain[i].urutanTier, m).ops;
-              }
-              const dtMs = performance.now() - t0;
-              item.rekMs = dtMs;
-              item.rekMikro = dtMs * 1000;
-              item.rekOps = totalOps;
-            }
-
-            if (jalankanIter && jalankanRek) {
-              item.rasioRek = item.iterMs > 0 ? (item.rekMs / item.iterMs) : 1;
-              item.lebihCepat = item.iterMs <= item.rekMs ? 'Iteratif' : 'Rekursif';
-            }
-
-            hasil.push(item);
-          }
-
-          // Top 10 pemain paling mirip dengan Selection Sort
-          const maksN = unikN[unikN.length - 1];
-          const kandidat = [];
-          for (let i = 0; i < maksN; i++) {
-            if (dataPemain[i].indeks === acuan.indeks) continue;
-            const bt = lcsBacktrack(seqAcuan, dataPemain[i].urutanTier, m);
-            kandidat.push({
-              nama: dataPemain[i].nama,
-              posisi: dataPemain[i].posisi,
-              klub: dataPemain[i].klub,
-              overall: dataPemain[i].overall,
-              panjangLCS: bt.panjang,
-              persenMirip: (bt.panjang / m) * 100,
-              polaCocok: bt.pola
-            });
-          }
-
-          selectionSortTopK(kandidat, 10);
-          const topMirip = kandidat.slice(0, 10).map((p, idx) => ({ ...p, peringkat: idx + 1 }));
-
-          const akhir = hasil[hasil.length - 1];
-          let ringkasan = '';
-          if (jalankanIter && jalankanRek) {
-            ringkasan = `Pada n = ${akhir.ukuranN.toLocaleString('id-ID')} baris (${m} atribut), LCS Iteratif membutuhkan ${akhir.iterMs.toFixed(3)} ms (${akhir.iterOps.toLocaleString('id-ID')} operasi) sedangkan LCS Rekursif membutuhkan ${akhir.rekMs.toFixed(3)} ms (${akhir.rekOps.toLocaleString('id-ID')} operasi). Metode ${akhir.lebihCepat} tercatat lebih cepat pada skala maksimal ini.`;
-          } else if (jalankanIter) {
-            ringkasan = `Pengujian LCS Iteratif terhadap ${akhir.ukuranN.toLocaleString('id-ID')} baris (${m} atribut) selesai dalam ${akhir.iterMs.toFixed(3)} ms dengan total ${akhir.iterOps.toLocaleString('id-ID')} operasi dasar.`;
-          } else {
-            ringkasan = `Pengujian LCS Rekursif terhadap ${akhir.ukuranN.toLocaleString('id-ID')} baris (${m} atribut) selesai dalam ${akhir.rekMs.toFixed(3)} ms dengan total ${akhir.rekOps.toLocaleString('id-ID')} operasi dasar.`;
-          }
-
-          dataBenchTerakhir = {
-            acuan,
-            metode,
-            jumlahAtribut: m,
-            maksBarisUji: maksN,
-            ringkasan,
-            hasil,
-            topMirip
-          };
-
-          tampilkanHasilBenchmark(dataBenchTerakhir);
-        } finally {
-          btn.disabled = false;
-          btn.textContent = 'Jalankan Pengujian';
-          setLoading(false);
+      try {
+        let data;
+        if (modeBackend === 'go') {
+          const res = await fetch('/api/benchmark', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ indeksAcuan, daftarN: rawN, metode, jumlahAtribut: m })
+          });
+          if (!res.ok) throw new Error(await res.text());
+          data = await res.json();
+        } else {
+          await new Promise((r) => setTimeout(r, 20));
+          data = hitungBenchmarkLokal(indeksAcuan, rawN, metode, m);
         }
-      }, 20);
+
+        dataBenchTerakhir = data;
+        perbaruiRingkasanBeranda(data);
+        tampilkanHasilBenchmark(data);
+
+        if (scrollKeHasil && halamanAktif === 'semua') {
+          document.getElementById('areaHasilBench').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      } catch (err) {
+        console.error(err);
+        alert('Gagal menjalankan benchmark: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.querySelector('.btn-label').textContent = 'Jalankan Pengujian';
+        setLoading(false);
+      }
+    }
+
+    function perbaruiRingkasanBeranda(data) {
+      const akhir = data.hasil[data.hasil.length - 1];
+      document.getElementById('insightSummaryText').textContent = data.ringkasan;
+      document.getElementById('liveMiniIter').textContent = akhir.iterAktif ? akhir.iterMs.toFixed(3) + ' ms' : '-';
+      document.getElementById('liveMiniRek').textContent = akhir.rekAktif ? akhir.rekMs.toFixed(3) + ' ms' : '-';
+      if (akhir.iterAktif && akhir.rekAktif) {
+        const rasio = akhir.rasioRek >= 1 ? akhir.rasioRek : (akhir.rasioRek > 0 ? 1 / akhir.rasioRek : 0);
+        document.getElementById('liveMiniRatio').textContent = rasio > 0 ? akhir.lebihCepat + ' ' + rasio.toFixed(2) + 'x' : 'Setara';
+      } else {
+        document.getElementById('liveMiniRatio').textContent = 'n = ' + akhir.ukuranN.toLocaleString('id-ID');
+      }
+    }
+
+    function hitungBenchmarkLokal(indeksAcuan, rawN, metode, m) {
+      insertionSortInt(rawN);
+      const unikN = [];
+      for (const n of rawN) {
+        if (unikN.length === 0 || unikN[unikN.length - 1] !== n) unikN.push(n);
+      }
+
+      const acuan = dataPemain[indeksAcuan];
+      const seqAcuan = acuan.urutanTier;
+      const jalankanIter = metode === 'keduanya' || metode === 'iteratif';
+      const jalankanRek = metode === 'keduanya' || metode === 'rekursif';
+
+      const hasil = unikN.map((n) => {
+        const item = {
+          ukuranN: n, iterAktif: jalankanIter, iterMs: 0, iterMikro: 0, iterOps: 0,
+          rekAktif: jalankanRek, rekMs: 0, rekMikro: 0, rekOps: 0, rasioRek: 0, lebihCepat: ''
+        };
+        if (jalankanIter) {
+          const t0 = performance.now();
+          let totalOps = 0;
+          for (let i = 0; i < n; i++) totalOps += lcsIteratif(seqAcuan, dataPemain[i].urutanTier, m).ops;
+          const dt = performance.now() - t0;
+          item.iterMs = dt; item.iterMikro = dt * 1000; item.iterOps = totalOps;
+        }
+        if (jalankanRek) {
+          const t0 = performance.now();
+          let totalOps = 0;
+          for (let i = 0; i < n; i++) totalOps += lcsRekursif(seqAcuan, dataPemain[i].urutanTier, m).ops;
+          const dt = performance.now() - t0;
+          item.rekMs = dt; item.rekMikro = dt * 1000; item.rekOps = totalOps;
+        }
+        if (jalankanIter && jalankanRek) {
+          item.rasioRek = item.iterMs > 0 ? (item.rekMs / item.iterMs) : 0;
+          item.lebihCepat = item.iterMs <= item.rekMs ? 'Iteratif' : 'Rekursif';
+        }
+        return item;
+      });
+
+      const maksN = unikN[unikN.length - 1];
+      const kandidat = [];
+      for (let i = 0; i < maksN; i++) {
+        if (dataPemain[i].indeks === acuan.indeks) continue;
+        const bt = lcsBacktrack(seqAcuan, dataPemain[i].urutanTier, m);
+        kandidat.push({
+          nama: dataPemain[i].nama,
+          posisi: dataPemain[i].posisi,
+          klub: dataPemain[i].klub,
+          overall: dataPemain[i].overall,
+          panjangLCS: bt.panjang,
+          persenMirip: (bt.panjang / m) * 100,
+          polaCocok: bt.pola
+        });
+      }
+      selectionSortTopK(kandidat, 10);
+      const topMirip = kandidat.slice(0, 10).map((p, idx) => ({ ...p, peringkat: idx + 1 }));
+
+      const akhir = hasil[hasil.length - 1];
+      let ringkasan = '';
+      if (jalankanIter && jalankanRek) {
+        ringkasan = `Pada n = ${akhir.ukuranN.toLocaleString('id-ID')} baris (${m} atribut), LCS Iteratif membutuhkan ${akhir.iterMs.toFixed(3)} ms (${akhir.iterOps.toLocaleString('id-ID')} operasi) sedangkan LCS Rekursif membutuhkan ${akhir.rekMs.toFixed(3)} ms (${akhir.rekOps.toLocaleString('id-ID')} operasi). Metode ${akhir.lebihCepat} tercatat lebih cepat pada skala maksimal ini.`;
+      } else if (jalankanIter) {
+        ringkasan = `Pengujian LCS Iteratif terhadap ${akhir.ukuranN.toLocaleString('id-ID')} baris (${m} atribut) selesai dalam ${akhir.iterMs.toFixed(3)} ms dengan total ${akhir.iterOps.toLocaleString('id-ID')} operasi dasar.`;
+      } else {
+        ringkasan = `Pengujian LCS Rekursif terhadap ${akhir.ukuranN.toLocaleString('id-ID')} baris (${m} atribut) selesai dalam ${akhir.rekMs.toFixed(3)} ms dengan total ${akhir.rekOps.toLocaleString('id-ID')} operasi dasar.`;
+      }
+
+      return { acuan, metode, jumlahAtribut: m, maksBarisUji: maksN, ringkasan, hasil, topMirip };
+    }
+
+    function buatKPI(label, idVal, note, accent = false, idx = 0) {
+      return '<div class="kpi-card' + (accent ? ' kpi-accent' : '') + ' kpi-anim" style="animation-delay:' + (idx * 75) + 'ms">' +
+        '<div class="kpi-label mono">' + label + '</div>' +
+        '<div class="kpi-value mono" id="' + idVal + '">—</div>' +
+        '<div class="kpi-note">' + note + '</div>' +
+      '</div>';
     }
 
     function tampilkanHasilBenchmark(data) {
       document.getElementById('areaHasilBench').style.display = 'block';
-
       const akhir = data.hasil[data.hasil.length - 1];
-      const kpiGrid = document.getElementById('kpiGrid');
 
-      let kpiHTML = '';
-      kpiHTML += buatKPI('Input Size Maksimal', akhir.ukuranN.toLocaleString('id-ID') + ' baris', 'Acuan: ' + data.acuan.nama);
-
+      let idx = 0;
+      let html = buatKPI('Input Size Maks', 'kpiN', 'Acuan: ' + escHTML(data.acuan.nama), false, idx++);
       if (akhir.iterAktif) {
-        kpiHTML += buatKPI('LCS Iteratif (Maks n)', akhir.iterMs.toFixed(3) + ' ms', akhir.iterOps.toLocaleString('id-ID') + ' operasi dasar');
+        html += buatKPI('LCS Iteratif', 'kpiIter', akhir.iterOps.toLocaleString('id-ID') + ' operasi dasar', false, idx++);
       }
       if (akhir.rekAktif) {
-        kpiHTML += buatKPI('LCS Rekursif (Maks n)', akhir.rekMs.toFixed(3) + ' ms', akhir.rekOps.toLocaleString('id-ID') + ' operasi dasar');
+        html += buatKPI('LCS Rekursif', 'kpiRek', akhir.rekOps.toLocaleString('id-ID') + ' operasi dasar', false, idx++);
       }
       if (akhir.iterAktif && akhir.rekAktif) {
-        const rasio = akhir.rasioRek >= 1
-          ? akhir.rasioRek.toFixed(2) + 'x'
-          : (akhir.rasioRek > 0 ? (1 / akhir.rasioRek).toFixed(2) + 'x' : '1.00x');
-        kpiHTML += buatKPI('Lebih Cepat', akhir.lebihCepat, 'Selisih rasio ' + rasio + ' pada n=' + akhir.ukuranN.toLocaleString('id-ID'));
+        html += buatKPI('Lebih Cepat', 'kpiRasio', akhir.lebihCepat + ' pada n = ' + akhir.ukuranN.toLocaleString('id-ID'), true, idx++);
       } else {
-        kpiHTML += buatKPI('Panjang Urutan (m)', data.jumlahAtribut + ' atribut', 'Kompleksitas O(n · m²)');
+        html += buatKPI('Atribut (m)', 'kpiM', 'Kompleksitas O(n · m²)', true, idx++);
       }
 
-      kpiGrid.innerHTML = kpiHTML;
-      document.getElementById('teksRingkasan').textContent = data.ringkasan;
+      document.getElementById('kpiGrid').innerHTML = html;
 
-      renderGrafik(data, modeGrafik);
+      animasiAngka(document.getElementById('kpiN'), akhir.ukuranN, (v) => Math.round(v).toLocaleString('id-ID') + ' baris');
+      if (akhir.iterAktif) animasiAngka(document.getElementById('kpiIter'), akhir.iterMs, (v) => v.toFixed(3) + ' ms');
+      if (akhir.rekAktif) animasiAngka(document.getElementById('kpiRek'), akhir.rekMs, (v) => v.toFixed(3) + ' ms');
+      if (akhir.iterAktif && akhir.rekAktif) {
+        const rasio = akhir.rasioRek >= 1 ? akhir.rasioRek : (akhir.rasioRek > 0 ? 1 / akhir.rasioRek : 0);
+        const el = document.getElementById('kpiRasio');
+        if (rasio > 0) animasiAngka(el, rasio, (v) => v.toFixed(2) + 'x');
+        else el.textContent = 'Setara';
+      } else {
+        document.getElementById('kpiM').textContent = data.jumlahAtribut + ' atr';
+      }
+
+      document.getElementById('benchTableMeta').textContent =
+        data.hasil.length + ' variasi input size · m = ' + data.jumlahAtribut + ' atribut';
+
       renderTabelBenchmark(data);
       renderTopMirip(data);
-    }
-
-    function buatKPI(label, nilai, catatan) {
-      return '<div class="kpi-card">' +
-        '<div class="kpi-label">' + label + '</div>' +
-        '<div class="kpi-value mono">' + nilai + '</div>' +
-        '<div class="kpi-note">' + catatan + '</div>' +
-      '</div>';
+      if (halamanAktif === 'semua') {
+        renderGrafik(data);
+        aturScrollReveal();
+      }
     }
 
     function renderTabelBenchmark(data) {
-      let head = '<tr><th>Input Size (n Baris)</th>';
+      let head = '<tr><th class="col-idx">#</th><th>Input Size (n)</th>';
       if (data.metode === 'keduanya' || data.metode === 'iteratif') {
-        head += '<th class="num-col">Iteratif (ms)</th><th class="num-col">Iteratif (us)</th><th class="num-col">Ops Iteratif</th>';
+        head += '<th class="num-col">Iteratif (ms)</th><th class="num-col">Ops Iteratif</th>';
       }
       if (data.metode === 'keduanya' || data.metode === 'rekursif') {
-        head += '<th class="num-col">Rekursif (ms)</th><th class="num-col">Rekursif (us)</th><th class="num-col">Ops Rekursif</th>';
+        head += '<th class="num-col">Rekursif (ms)</th><th class="num-col">Ops Rekursif</th>';
       }
       if (data.metode === 'keduanya') {
-        head += '<th class="num-col">Rasio (Rek/Iter)</th><th>Lebih Cepat</th>';
+        head += '<th class="num-col">Rasio</th><th>Lebih Cepat</th>';
       }
       head += '</tr>';
       document.getElementById('headTabelBench').innerHTML = head;
 
-      let rows = '';
-      data.hasil.forEach((r) => {
-        rows += '<tr><td class="mono"><strong>' + r.ukuranN.toLocaleString('id-ID') + '</strong></td>';
+      document.getElementById('bodyTabelBench').innerHTML = data.hasil.map((r, idx) => {
+        const d = Math.min(idx * 45, 320);
+        let row = '<tr class="row-anim" style="animation-delay:' + d + 'ms"><td class="col-idx mono">' + (idx + 1) + '</td>' +
+          '<td class="mono"><strong>' + r.ukuranN.toLocaleString('id-ID') + '</strong> <span class="muted">baris</span></td>';
         if (r.iterAktif) {
-          rows += '<td class="num-col mono">' + r.iterMs.toFixed(4) + '</td>' +
-            '<td class="num-col mono">' + r.iterMikro.toFixed(1) + '</td>' +
-            '<td class="num-col mono">' + r.iterOps.toLocaleString('id-ID') + '</td>';
+          row += '<td class="num-col mono">' + r.iterMs.toFixed(4) + '</td>' +
+            '<td class="num-col mono muted">' + r.iterOps.toLocaleString('id-ID') + '</td>';
         }
         if (r.rekAktif) {
-          rows += '<td class="num-col mono">' + r.rekMs.toFixed(4) + '</td>' +
-            '<td class="num-col mono">' + r.rekMikro.toFixed(1) + '</td>' +
-            '<td class="num-col mono">' + r.rekOps.toLocaleString('id-ID') + '</td>';
+          row += '<td class="num-col mono">' + r.rekMs.toFixed(4) + '</td>' +
+            '<td class="num-col mono muted">' + r.rekOps.toLocaleString('id-ID') + '</td>';
         }
         if (data.metode === 'keduanya') {
-          const badgeClass = r.lebihCepat === 'Iteratif' ? 'badge badge-navy' : 'badge badge-gray';
-          rows += '<td class="num-col mono">' + r.rasioRek.toFixed(2) + 'x</td>' +
-            '<td><span class="' + badgeClass + '">' + r.lebihCepat + '</span></td>';
+          const cls = r.lebihCepat === 'Iteratif' ? 'pill pill-dark' : 'pill pill-lime';
+          row += '<td class="num-col mono">' + (r.rasioRek > 0 ? r.rasioRek.toFixed(2) + 'x' : '—') + '</td>' +
+            '<td><span class="' + cls + '">' + r.lebihCepat + '</span></td>';
         }
-        rows += '</tr>';
-      });
-      document.getElementById('bodyTabelBench').innerHTML = rows;
+        return row + '</tr>';
+      }).join('');
     }
 
     function renderTopMirip(data) {
-      document.getElementById('judulTopMirip').textContent =
-        'Top 10 Pemain Paling Mirip dengan ' + data.acuan.nama;
+      document.getElementById('judulTopMirip').textContent = 'Top 10 Pemain Paling Mirip dengan ' + data.acuan.nama;
       document.getElementById('subTopMirip').textContent =
-        'Dihitung dari ' + data.maksBarisUji.toLocaleString('id-ID') + ' baris data CSV menggunakan ' + data.jumlahAtribut + ' atribut performa.';
+        'Dihitung dari ' + data.maksBarisUji.toLocaleString('id-ID') + ' baris data FIFA 17 (' + data.jumlahAtribut + ' atribut).';
 
       const tbody = document.getElementById('bodyTopMirip');
       if (!data.topMirip || data.topMirip.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" class="empty-state">Tidak ada pembanding lain pada ukuran n = 1.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="empty-state">Tidak ada pembanding lain pada n = 1.</td></tr>';
         return;
       }
 
-      let html = '';
-      data.topMirip.forEach((p) => {
-        html += '<tr>' +
-          '<td class="mono">' + p.peringkat + '</td>' +
-          '<td><strong>' + p.nama + '</strong></td>' +
-          '<td><span class="badge badge-gray">' + p.posisi + '</span></td>' +
-          '<td>' + p.klub + '</td>' +
+      tbody.innerHTML = data.topMirip.map((p, idx) =>
+        '<tr class="row-anim" style="animation-delay:' + Math.min(idx * 38, 340) + 'ms">' +
+          '<td class="col-idx mono">' + p.peringkat + '</td>' +
+          '<td><strong>' + escHTML(p.nama) + '</strong></td>' +
+          '<td><span class="pill pill-soft">' + escHTML(p.posisi) + '</span></td>' +
+          '<td class="muted">' + escHTML(p.klub) + '</td>' +
           '<td class="num-col mono">' + p.overall + '</td>' +
-          '<td class="num-col mono">' + p.panjangLCS + ' / ' + data.jumlahAtribut + '</td>' +
+          '<td class="num-col mono">' + p.panjangLCS + '/' + data.jumlahAtribut + '</td>' +
           '<td class="num-col mono"><strong>' + p.persenMirip.toFixed(1) + '%</strong></td>' +
           '<td>' + buatTierChips(p.polaCocok) + '</td>' +
-        '</tr>';
-      });
-      tbody.innerHTML = html;
+        '</tr>'
+      ).join('');
     }
 
     function buatTierChips(arr) {
-      if (!arr || arr.length === 0) return '<span style="color:#7c8594;">-</span>';
+      if (!arr || arr.length === 0) return '<span class="muted">—</span>';
       return '<div class="tier-list">' +
-        arr.map((t) => '<span class="tier mono tier-' + t + '">' + t + '</span>').join('') +
+        arr.map((t) => '<span class="tier mono tier-' + escHTML(t) + '">' + escHTML(t) + '</span>').join('') +
       '</div>';
     }
 
-    function renderGrafik(data, mode) {
-      const ctx = document.getElementById('kanvasGrafik').getContext('2d');
+    function renderGrafik(data) {
+      const canvas = document.getElementById('kanvasGrafik');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
       const labels = data.hasil.map((r) => 'n = ' + r.ukuranN.toLocaleString('id-ID'));
       const datasets = [];
+      const isBar = tipeGrafik === 'bar';
 
       if (data.metode === 'keduanya' || data.metode === 'iteratif') {
         datasets.push({
           label: 'LCS Iteratif (Bottom-Up DP)',
-          data: data.hasil.map((r) => (mode === 'waktu' ? r.iterMs : r.iterOps)),
-          borderColor: '#0f2544',
-          backgroundColor: 'rgba(15, 37, 68, 0.08)',
-          borderWidth: 2.4,
-          pointRadius: 4,
-          pointHoverRadius: 6,
-          pointBackgroundColor: '#0f2544',
-          tension: 0.22,
-          fill: false
+          data: data.hasil.map((r) => (modeGrafik === 'waktu' ? r.iterMs : r.iterOps)),
+          borderColor: '#000000',
+          backgroundColor: isBar ? '#000000' : 'rgba(0, 0, 0, 0.05)',
+          borderWidth: isBar ? 0 : 2.4,
+          borderRadius: isBar ? 6 : 0,
+          barPercentage: 0.64,
+          categoryPercentage: 0.56,
+          pointRadius: isBar ? 0 : 4,
+          pointHoverRadius: 6.5,
+          pointBackgroundColor: '#000000',
+          tension: 0.3,
+          fill: !isBar
         });
       }
 
       if (data.metode === 'keduanya' || data.metode === 'rekursif') {
         datasets.push({
           label: 'LCS Rekursif (Top-Down Memo)',
-          data: data.hasil.map((r) => (mode === 'waktu' ? r.rekMs : r.rekOps)),
-          borderColor: '#64748b',
-          backgroundColor: 'rgba(100, 116, 139, 0.08)',
-          borderWidth: 2.2,
-          borderDash: [6, 4],
-          pointRadius: 4,
-          pointHoverRadius: 6,
-          pointBackgroundColor: '#ffffff',
-          pointBorderColor: '#475569',
-          pointBorderWidth: 2,
-          tension: 0.22,
+          data: data.hasil.map((r) => (modeGrafik === 'waktu' ? r.rekMs : r.rekOps)),
+          borderColor: '#7F912B',
+          backgroundColor: isBar ? '#ACCC54' : 'transparent',
+          borderWidth: isBar ? 0 : 2.3,
+          borderDash: isBar ? [] : [6, 4],
+          borderRadius: isBar ? 6 : 0,
+          barPercentage: 0.64,
+          categoryPercentage: 0.56,
+          pointRadius: isBar ? 0 : 4,
+          pointHoverRadius: 6.5,
+          pointBackgroundColor: '#ACCC54',
+          pointBorderColor: '#000000',
+          pointBorderWidth: 1.5,
+          tension: 0.3,
           fill: false
         });
       }
@@ -908,62 +1275,55 @@
       if (grafikInstance) grafikInstance.destroy();
 
       grafikInstance = new Chart(ctx, {
-        type: 'line',
+        type: tipeGrafik,
         data: { labels, datasets },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          animation: { duration: 500, easing: 'easeOutQuart' },
+          animation: prefersReducedMotion ? false : { duration: 720, easing: 'easeOutQuart' },
           interaction: { mode: 'index', intersect: false },
           plugins: {
             legend: {
               position: 'top',
-              align: 'end',
+              align: 'start',
               labels: {
                 usePointStyle: true,
+                pointStyle: isBar ? 'rectRounded' : 'circle',
                 boxWidth: 8,
-                color: '#0c0f14',
-                font: { family: 'Inter, sans-serif', size: 12, weight: '500' }
+                color: '#000000',
+                padding: 16,
+                font: { family: 'Plus Jakarta Sans, sans-serif', size: 12, weight: '500' }
               }
             },
             tooltip: {
-              backgroundColor: '#0c0f14',
-              titleColor: '#ffffff',
-              bodyColor: '#e2e8f0',
+              backgroundColor: '#000000',
+              titleColor: '#FDFEFC',
+              bodyColor: '#E5E7DC',
               padding: 12,
-              cornerRadius: 8,
-              displayColors: true,
+              cornerRadius: 10,
               callbacks: {
-                label: (item) => {
-                  const val = item.parsed.y;
-                  if (mode === 'waktu') {
-                    return ' ' + item.dataset.label + ': ' + val.toFixed(4) + ' ms';
-                  }
-                  return ' ' + item.dataset.label + ': ' + val.toLocaleString('id-ID') + ' ops';
-                }
+                label: (item) => modeGrafik === 'waktu'
+                  ? ' ' + item.dataset.label + ': ' + item.parsed.y.toFixed(4) + ' ms'
+                  : ' ' + item.dataset.label + ': ' + item.parsed.y.toLocaleString('id-ID') + ' ops'
               }
             }
           },
           scales: {
             x: {
               grid: { display: false },
-              ticks: { color: '#4b5563', font: { family: 'JetBrains Mono, monospace', size: 11 } },
-              title: {
-                display: true,
-                text: 'Ukuran Input (n Baris Data CSV)',
-                color: '#4b5563',
-                font: { size: 12, weight: '500' }
-              }
+              border: { color: '#D8D2B7' },
+              ticks: { color: '#5D6458', font: { family: 'JetBrains Mono, monospace', size: 11 } }
             },
             y: {
               beginAtZero: true,
-              grid: { color: '#eef0f4' },
-              ticks: { color: '#4b5563', font: { family: 'JetBrains Mono, monospace', size: 11 } },
+              grid: { color: '#ECE8D7' },
+              border: { display: false },
+              ticks: { color: '#5D6458', font: { family: 'JetBrains Mono, monospace', size: 11 } },
               title: {
                 display: true,
-                text: mode === 'waktu' ? 'Running Time (milidetik / ms)' : 'Total Operasi Dasar',
-                color: '#4b5563',
-                font: { size: 12, weight: '500' }
+                text: modeGrafik === 'waktu' ? 'Running Time (ms)' : 'Total Operasi Dasar',
+                color: '#5D6458',
+                font: { family: 'Plus Jakarta Sans, sans-serif', size: 11, weight: '500' }
               }
             }
           }
@@ -975,21 +1335,32 @@
       modeGrafik = 'waktu';
       e.target.classList.add('aktif');
       document.getElementById('btnModeOps').classList.remove('aktif');
-      if (dataBenchTerakhir) renderGrafik(dataBenchTerakhir, modeGrafik);
+      if (dataBenchTerakhir) renderGrafik(dataBenchTerakhir);
     });
-
     document.getElementById('btnModeOps').addEventListener('click', (e) => {
       modeGrafik = 'ops';
       e.target.classList.add('aktif');
       document.getElementById('btnModeWaktu').classList.remove('aktif');
-      if (dataBenchTerakhir) renderGrafik(dataBenchTerakhir, modeGrafik);
+      if (dataBenchTerakhir) renderGrafik(dataBenchTerakhir);
+    });
+    document.getElementById('btnTipeGaris').addEventListener('click', (e) => {
+      tipeGrafik = 'line';
+      e.target.classList.add('aktif');
+      document.getElementById('btnTipeBatang').classList.remove('aktif');
+      if (dataBenchTerakhir) renderGrafik(dataBenchTerakhir);
+    });
+    document.getElementById('btnTipeBatang').addEventListener('click', (e) => {
+      tipeGrafik = 'bar';
+      e.target.classList.add('aktif');
+      document.getElementById('btnTipeGaris').classList.remove('aktif');
+      if (dataBenchTerakhir) renderGrafik(dataBenchTerakhir);
     });
 
     document.getElementById('btnUnduhPNG').addEventListener('click', () => {
       if (!grafikInstance) return;
       const a = document.createElement('a');
       a.href = grafikInstance.toBase64Image('image/png', 1.0);
-      a.download = 'grafik_lcs_' + modeGrafik + '.png';
+      a.download = 'grafik_lcs_' + modeGrafik + '_' + tipeGrafik + '.png';
       a.click();
     });
 
@@ -1018,15 +1389,10 @@
       URL.revokeObjectURL(url);
     });
 
-    // ==================== BANDINGKAN 2 PEMAIN ====================
-    function kategoriKemiripan(persen) {
-      if (persen >= 80) return 'Sangat Mirip';
-      if (persen >= 60) return 'Cukup Mirip';
-      if (persen >= 40) return 'Kemiripan Sedang';
-      return 'Gaya Berbeda';
-    }
+    // ==================== 1 VS 1 PEMAIN ====================
+    document.getElementById('btnBandingkan').addEventListener('click', jalankanBandingkan);
 
-    document.getElementById('btnBandingkan').addEventListener('click', () => {
+    async function jalankanBandingkan() {
       const indeks1 = parseInt(document.getElementById('pilihP1').value, 10);
       const indeks2 = parseInt(document.getElementById('pilihP2').value, 10);
       const m = parseInt(document.getElementById('pilihAtributH2H').value, 10);
@@ -1036,48 +1402,89 @@
         return;
       }
 
-      const p1 = dataPemain[indeks1];
-      const p2 = dataPemain[indeks2];
+      const btn = document.getElementById('btnBandingkan');
+      btn.disabled = true;
+      btn.querySelector('.btn-label').textContent = 'Menghitung...';
+      setLoading(true);
 
-      const t0Iter = performance.now();
-      const resIter = lcsIteratif(p1.urutanTier, p2.urutanTier, m);
-      const iterMikro = (performance.now() - t0Iter) * 1000;
+      try {
+        let data;
+        if (modeBackend === 'go') {
+          const res = await fetch('/api/bandingkan', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ indeks1, indeks2, jumlahAtribut: m })
+          });
+          if (!res.ok) throw new Error(await res.text());
+          data = await res.json();
+        } else {
+          const p1 = dataPemain[indeks1];
+          const p2 = dataPemain[indeks2];
+          const t0Iter = performance.now();
+          const resIter = lcsIteratif(p1.urutanTier, p2.urutanTier, m);
+          const iterMikro = (performance.now() - t0Iter) * 1000;
+          const t0Rek = performance.now();
+          const resRek = lcsRekursif(p1.urutanTier, p2.urutanTier, m);
+          const rekMikro = (performance.now() - t0Rek) * 1000;
+          const bt = lcsBacktrack(p1.urutanTier, p2.urutanTier, m);
+          const persenMirip = (bt.panjang / m) * 100;
+          data = {
+            pemain1: p1, pemain2: p2,
+            atributDipake: DAFTAR_ATRIBUT.slice(0, m),
+            panjangLCS: bt.panjang, persenMirip,
+            kategori: kategoriKemiripan(persenMirip),
+            polaCocok: bt.pola, indeksCocok1: bt.idx1, indeksCocok2: bt.idx2,
+            iterMikro, iterOps: resIter.ops, rekMikro, rekOps: resRek.ops
+          };
+        }
 
-      const t0Rek = performance.now();
-      const resRek = lcsRekursif(p1.urutanTier, p2.urutanTier, m);
-      const rekMikro = (performance.now() - t0Rek) * 1000;
-
-      const bt = lcsBacktrack(p1.urutanTier, p2.urutanTier, m);
-      const persenMirip = (bt.panjang / m) * 100;
-
-      tampilkanHasilH2H({
-        pemain1: p1,
-        pemain2: p2,
-        atributDipake: DAFTAR_ATRIBUT.slice(0, m),
-        panjangLCS: bt.panjang,
-        persenMirip,
-        kategori: kategoriKemiripan(persenMirip),
-        polaCocok: bt.pola,
-        indeksCocok1: bt.idx1,
-        indeksCocok2: bt.idx2,
-        iterMikro,
-        iterOps: resIter.ops,
-        rekMikro,
-        rekOps: resRek.ops
-      });
-
-      document.getElementById('statusH2H').textContent =
-        'Selesai: ' + p1.nama + ' vs ' + p2.nama + '.';
-    });
+        tampilkanHasilH2H(data);
+        document.getElementById('statusH2H').textContent =
+          'Hasil: ' + data.pemain1.nama + ' vs ' + data.pemain2.nama + ' — ' + data.kategori + ' (' + data.persenMirip.toFixed(1) + '%)';
+      } catch (err) {
+        console.error(err);
+        alert('Gagal membandingkan pemain: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.querySelector('.btn-label').textContent = 'Hitung Kemiripan';
+        setLoading(false);
+      }
+    }
 
     function tampilkanHasilH2H(data) {
       document.getElementById('areaHasilH2H').style.display = 'block';
 
+      const banner = document.getElementById('vsBanner');
+      banner.classList.remove('vs-pulse');
+      void banner.offsetWidth;
+      banner.classList.add('vs-pulse');
+
+      document.getElementById('vsName1').textContent = data.pemain1.nama;
+      document.getElementById('vsMeta1').textContent = data.pemain1.posisi + ' · OVR ' + data.pemain1.overall + ' · ' + data.pemain1.klub;
+      document.getElementById('vsName2').textContent = data.pemain2.nama;
+      document.getElementById('vsMeta2').textContent = data.pemain2.posisi + ' · OVR ' + data.pemain2.overall + ' · ' + data.pemain2.klub;
+      document.getElementById('vsKategori').textContent = data.kategori;
+
+      animasiAngka(document.getElementById('vsPercent'), data.persenMirip, (v) => v.toFixed(1) + '%');
+
+      const barFill = document.getElementById('vsBarFill');
+      barFill.style.width = '0%';
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          barFill.style.width = Math.max(0, Math.min(100, data.persenMirip)) + '%';
+        }, 70);
+      });
+
       document.getElementById('kpiH2H').innerHTML =
-        buatKPI('Kemiripan Gaya', data.persenMirip.toFixed(1) + '%', data.kategori) +
-        buatKPI('Panjang LCS', data.panjangLCS + ' / ' + data.atributDipake.length, 'Atribut berurutan yang cocok') +
-        buatKPI('LCS Iteratif', data.iterMikro.toFixed(2) + ' us', data.iterOps.toLocaleString('id-ID') + ' operasi dasar') +
-        buatKPI('LCS Rekursif', data.rekMikro.toFixed(2) + ' us', data.rekOps.toLocaleString('id-ID') + ' operasi dasar');
+        buatKPI('Kemiripan Gaya', 'h2hPersen', data.kategori, true, 0) +
+        buatKPI('Panjang LCS', 'h2hLCS', 'Dari ' + data.atributDipake.length + ' atribut', false, 1) +
+        buatKPI('LCS Iteratif', 'h2hIter', data.iterOps.toLocaleString('id-ID') + ' operasi dasar', false, 2) +
+        buatKPI('LCS Rekursif', 'h2hRek', data.rekOps.toLocaleString('id-ID') + ' operasi dasar', false, 3);
+
+      animasiAngka(document.getElementById('h2hPersen'), data.persenMirip, (v) => v.toFixed(1) + '%');
+      document.getElementById('h2hLCS').textContent = data.panjangLCS + ' / ' + data.atributDipake.length;
+      animasiAngka(document.getElementById('h2hIter'), data.iterMikro, (v) => v.toFixed(2) + ' µs');
+      animasiAngka(document.getElementById('h2hRek'), data.rekMikro, (v) => v.toFixed(2) + ' µs');
 
       document.getElementById('polaCocokH2H').innerHTML = buatTierChips(data.polaCocok);
       document.getElementById('kolomNamaP1').textContent = data.pemain1.nama;
@@ -1086,41 +1493,79 @@
       const setCocok1 = new Set(data.indeksCocok1 || []);
       const setCocok2 = new Set(data.indeksCocok2 || []);
 
-      let rows = '';
-      data.atributDipake.forEach((namaAtr, idx) => {
+      document.getElementById('bodyTabelH2H').innerHTML = data.atributDipake.map((namaAtr, idx) => {
         const t1 = data.pemain1.urutanTier[idx];
         const t2 = data.pemain2.urutanTier[idx];
         const masuk1 = setCocok1.has(idx);
         const masuk2 = setCocok2.has(idx);
         const samaPersis = masuk1 && masuk2 && t1 === t2;
 
-        let statusHTML = '<span style="color:#7c8594;">—</span>';
-        if (samaPersis) {
-          statusHTML = '<span class="badge badge-navy">Cocok Langsung</span>';
-        } else if (masuk1 || masuk2) {
-          statusHTML = '<span class="badge badge-gray">Bagian Subsequence</span>';
-        }
+        let statusHTML = '<span class="muted">&mdash;</span>';
+        if (samaPersis) statusHTML = '<span class="pill pill-lime">Cocok Langsung</span>';
+        else if (masuk1 || masuk2) statusHTML = '<span class="pill pill-soft">Subsequence</span>';
 
-        rows += '<tr class="' + (samaPersis ? 'match-row' : '') + '">' +
-          '<td>' + (samaPersis ? '<span class="match-dot"></span>' : '') + '<strong>' + namaAtr + '</strong></td>' +
+        return '<tr class="row-anim' + (samaPersis ? ' match-row' : '') + '" style="animation-delay:' + Math.min(idx * 30, 420) + 'ms">' +
+          '<td>' + (samaPersis ? '<span class="match-dot"></span>' : '') + '<strong>' + escHTML(namaAtr) + '</strong></td>' +
           '<td class="num-col mono">' + data.pemain1.statAsli[idx] + '</td>' +
           '<td><span class="tier mono tier-' + t1 + '">' + t1 + '</span></td>' +
           '<td class="num-col mono">' + data.pemain2.statAsli[idx] + '</td>' +
           '<td><span class="tier mono tier-' + t2 + '">' + t2 + '</span></td>' +
           '<td>' + statusHTML + '</td>' +
         '</tr>';
-      });
-      document.getElementById('bodyTabelH2H').innerHTML = rows;
+      }).join('');
+
+      aturScrollReveal();
     }
 
-    // Inisialisasi awal
+    // ==================== INISIALISASI ====================
     async function init() {
-      const ok = await muatDatasetCSV();
-      if (!ok) return;
-      muatPemain('pilihAcuan', '', 0);
-      muatPemain('pilihP1', '', 0);
-      muatPemain('pilihP2', '', 1);
-      jalankanBenchmark();
+      pindahkanIndikator(document.getElementById('navBeranda'));
+      triggerMasukPage(document.getElementById('page-beranda'));
+      aturScrollReveal();
+
+      setLoading(true);
+      try {
+        const bolehCekAPI = (location.protocol === 'http:' || location.protocol === 'https:') &&
+          !location.hostname.endsWith('github.io');
+
+        if (bolehCekAPI) {
+          try {
+            const ctrl = new AbortController();
+            const t = setTimeout(() => ctrl.abort(), 900);
+            const res = await fetch('/api/info', { signal: ctrl.signal });
+            clearTimeout(t);
+            if (res.ok && (res.headers.get('content-type') || '').includes('application/json')) {
+              const info = await res.json();
+              modeBackend = 'go';
+              totalPemain = info.totalPemain;
+              document.getElementById('infoDataset').textContent = totalPemain.toLocaleString('id-ID') + ' pemain';
+              document.getElementById('modeRuntimeLabel').textContent = 'Go Engine Aktif';
+            }
+          } catch (_) {
+            modeBackend = 'csv';
+          }
+        }
+
+        if (modeBackend === 'csv') {
+          await muatDatasetCSV();
+          document.getElementById('infoDataset').textContent = totalPemain.toLocaleString('id-ID') + ' pemain';
+          document.getElementById('modeRuntimeLabel').textContent = 'Mode CSV Statis';
+        }
+
+        await Promise.all([
+          muatPemain('pilihAcuan', '', 0),
+          muatPemain('pilihP1', '', 0),
+          muatPemain('pilihP2', '', 1)
+        ]);
+
+        await jalankanBenchmark(false);
+      } catch (err) {
+        console.error(err);
+        document.getElementById('infoDataset').textContent = 'Dataset gagal dimuat';
+        document.getElementById('modeRuntimeLabel').textContent = 'Cek file CSV';
+      } finally {
+        setLoading(false);
+      }
     }
 
     init();
